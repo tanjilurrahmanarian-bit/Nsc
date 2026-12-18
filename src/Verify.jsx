@@ -1,6 +1,4 @@
 import { useState } from 'react'
-import { sb } from './lib'
-
 const MAX_BYTES = 4 * 1024 * 1024
 const ALLOWED_TYPES = ['image/jpeg', 'image/png', 'image/webp']
 
