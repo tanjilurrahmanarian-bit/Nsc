@@ -129,7 +129,7 @@ export default function Chat({ token, online = 0 }) {
   }
 
   return (
-    <div className="relative flex h-[calc(100dvh-2rem)] min-h-[560px] flex-col overflow-hidden bg-[#07130f] text-[#e6f1eb] sm:h-[calc(100dvh-3rem)] sm:rounded-[28px] sm:border sm:border-emerald-950">
+    <div className="relative flex h-full min-h-0 flex-1 flex-col overflow-hidden bg-[#07130f] text-[#e6f1eb] sm:rounded-[28px] sm:border sm:border-emerald-950">
       <div className="mb-3 flex shrink-0 items-center justify-between gap-3 rounded-[22px] border border-white/5 bg-[#102019] px-4 py-3 shadow-lg">
         <div className="flex items-center gap-3">
           <div className="grid h-12 w-12 place-items-center rounded-full bg-gradient-to-br from-emerald-400 to-rose-400 text-2xl text-white">✦</div>
