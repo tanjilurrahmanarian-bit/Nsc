@@ -69,7 +69,10 @@ function Main() {
                 <p className="truncate text-sm font-bold tracking-wide text-[#e6f1eb]">NSC STRANGERS</p>
                 <p className="truncate text-xs text-[#9bb2a5]">Narsingdi Science College</p>
               </div>
-              <span className="ml-auto shrink-0 rounded-full bg-white/10 px-2.5 py-1 text-[11px] text-[#b9d0c3]">NSC</span>
+              <div className="ml-auto flex shrink-0 flex-col items-end gap-1">
+                <span className="inline-flex items-center gap-1.5 rounded-full border border-emerald-900/70 bg-emerald-950/60 px-2.5 py-1 text-[11px] font-semibold text-emerald-300"><span className="h-1.5 w-1.5 rounded-full bg-emerald-400" />{online} active</span>
+                <span className="rounded-full bg-white/10 px-2.5 py-1 text-[11px] text-[#b9d0c3]">NSC</span>
+              </div>
             </header>
             <div className="mb-3 grid shrink-0 grid-cols-2 gap-2 rounded-2xl border border-white/5 bg-[#102019] p-1.5">
               <button onClick={() => setChatMode('personal')} className={`rounded-xl px-3 py-3 text-sm font-semibold transition ${chatMode === 'personal' ? 'bg-[#e4f0e9] text-[#102019] shadow-sm' : 'text-[#9bb2a5]'}`}>💬 Personal Chat</button>
