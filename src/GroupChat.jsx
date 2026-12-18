@@ -18,7 +18,7 @@ const asMessage = (row) => ({
   at: row.created_at,
 })
 
-export default function GroupChat({ token }) {
+export default function GroupChat({ token, onBack }) {
   const [messages, setMessages] = useState([])
   const [draft, setDraft] = useState('')
   const [reply, setReply] = useState(null)
@@ -164,8 +164,8 @@ export default function GroupChat({ token }) {
   }
 
   return (
-    <div className="relative flex h-full min-h-0 flex-1 flex-col overflow-hidden bg-[#07130f] text-[#e6f1eb] sm:rounded-[28px] sm:border sm:border-emerald-950">
-      <header className="mb-2 flex shrink-0 items-center justify-between gap-2 rounded-[20px] border border-white/5 bg-[#102019] px-3 py-2.5 shadow-lg">
+    <div className="relative flex h-full min-h-0 w-full flex-1 flex-col overflow-hidden bg-[#07130f] text-[#e6f1eb]">
+      <header className="flex shrink-0 items-center justify-between gap-2 border-b border-white/10 bg-[#102019] px-3 py-2.5 shadow-lg">
         <div className="flex items-center gap-3">
           <div className="grid h-10 w-10 place-items-center rounded-full bg-gradient-to-br from-emerald-400 to-cyan-500 text-2xl text-white">🌐</div>
           <div><h2 className="text-base font-bold tracking-tight text-[#eef8f1] sm:text-lg">NSC Anonymous Group</h2><p className="mt-0.5 text-xs text-[#9bb2a5]">A shared space for verified students</p></div>
@@ -177,9 +177,9 @@ export default function GroupChat({ token }) {
           <span className="rounded-full border border-emerald-900 bg-emerald-950/70 px-3 py-1.5 text-xs font-semibold text-emerald-300">{online} online</span>
         </div>
       </header>
-      <p className="mb-2 shrink-0 rounded-xl border border-white/5 bg-[#102019] px-3 py-1.5 text-[11px] leading-4 text-[#a9c0b3] sm:text-xs sm:leading-5">Messages are visible to all approved members and remain available when you return. Your real identity and student ID are hidden from other students, but authorized NSC admins can review messages and the related verification ID card for safety.</p>
+      <p className="shrink-0 border-b border-white/5 bg-[#102019] px-3 py-1.5 text-[10px] leading-4 text-[#a9c0b3] sm:text-xs sm:leading-5">Messages are visible to all approved members and remain available when you return. Your real identity and student ID are hidden from other students, but authorized NSC admins can review messages and the related verification ID card for safety.</p>
       {error && <p role="status" className="mb-3 rounded-xl border border-amber-100 bg-amber-50 p-3 text-sm text-amber-800">{error}</p>}
-      <div className="min-h-0 flex-1 space-y-2 overflow-y-auto overscroll-contain rounded-2xl border border-white/[0.04] bg-[radial-gradient(#183126_1px,transparent_1px)] [background-size:28px_28px] p-2 sm:p-3" aria-live="polite">
+      <div className="min-h-0 flex-1 space-y-2 overflow-y-auto overscroll-contain bg-[radial-gradient(#183126_1px,transparent_1px)] [background-size:28px_28px] px-3 py-3 sm:px-5" aria-live="polite">
         {messages.length === 0 && <div className="grid min-h-48 place-items-center text-center"><div><div className="mb-2 text-3xl">👋</div><p className="text-sm font-semibold text-slate-700">Start the conversation</p><p className="mt-1 text-xs text-slate-400">Be respectful and keep personal details private.</p></div></div>}
         {messages.map((m) => <article key={m.id} className={`w-fit max-w-[78%] rounded-2xl border border-emerald-300/10 px-3 py-2 shadow-sm ${m.isMine ? "ml-auto rounded-tr-md bg-[#176b53]" : "mr-auto rounded-tl-md bg-[#193329]"}`}>
           <div className="mb-1 flex items-center justify-between gap-2"><span className="text-xs font-bold text-emerald-300">{m.author}</span><time className="text-[10px] text-[#9bb2a5]">{new Date(m.at).toLocaleString([], { dateStyle: 'short', timeStyle: 'short' })}</time></div>
@@ -190,11 +190,11 @@ export default function GroupChat({ token }) {
         <div ref={bottomRef} />
       </div>
       {reply && <div className="mt-2 flex shrink-0 items-center justify-between gap-2 rounded-xl bg-[#17372a] px-3 py-2 text-xs text-[#d5e9dc]"><span className="min-w-0 truncate">Replying to <b>{reply.author}</b>: {reply.text}</span><button onClick={() => setReply(null)} className="font-bold">✕</button></div>}
-      <form onSubmit={send} className="mt-2 flex shrink-0 items-center gap-2 rounded-full border border-emerald-300/15 bg-[#12271d] p-1.5 shadow-[0_8px_28px_rgba(0,0,0,.35)] focus-within:border-emerald-800">
+      <form onSubmit={send} className="mx-3 mt-2 mb-[max(8px,env(safe-area-inset-bottom))] flex shrink-0 items-center gap-2 rounded-full border border-emerald-300/15 bg-[#12271d] p-1.5 shadow-[0_8px_28px_rgba(0,0,0,.35)] focus-within:border-emerald-800 sm:mx-5">
         <input ref={inputRef} value={draft} onChange={(e) => setDraft(e.target.value)} maxLength={1000} placeholder="Type a message" autoComplete="off" className="min-w-0 flex-1 rounded-full bg-[#081a12] px-4 py-3 text-base text-white outline-none placeholder:text-[#9bb5a5] sm:text-sm" aria-label="Write a group message" />
         <button type="submit" disabled={!draft.trim() || busy} onPointerDown={(e) => e.preventDefault()} className="grid h-11 w-11 shrink-0 place-items-center rounded-full bg-gradient-to-br from-emerald-400 to-emerald-600 text-xl font-bold text-white shadow-md shadow-emerald-950/60 disabled:opacity-40">{busy ? '…' : '➤'}</button>
       </form>
-      <p className="mt-2 text-center text-[10px] text-slate-400">Please don't share phone numbers, addresses, passwords or private documents.</p>
+      <p className="shrink-0 px-3 pb-2 text-center text-[10px] text-slate-500">Please don't share phone numbers, addresses, passwords or private documents.</p>
       {reporting && <div className="fixed inset-0 z-30 grid place-items-center bg-slate-950/50 p-4"><form onSubmit={report} className="w-full max-w-sm rounded-3xl bg-white p-6 shadow-2xl"><h3 className="text-lg font-bold">Report message</h3><p className="mt-1 text-sm text-slate-500">The admin team can review this message.</p><select value={reason} onChange={(e) => setReason(e.target.value)} className="mt-4 w-full rounded-xl border border-slate-200 p-3 text-sm"><option>Inappropriate or harmful message</option><option>Harassment or bullying</option><option>Sharing private information</option><option>Spam</option><option>Other safety concern</option></select><div className="mt-5 flex justify-end gap-2"><button type="button" onClick={() => setReporting(null)} className="rounded-xl px-4 py-2 text-sm text-slate-600">Cancel</button><button className="rounded-xl bg-red-600 px-4 py-2 text-sm font-semibold text-white">Submit report</button></div></form></div>}
     </div>
   )
