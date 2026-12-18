@@ -75,7 +75,7 @@ function Main() {
               <button onClick={() => setChatMode('personal')} className={`rounded-xl px-3 py-3 text-sm font-semibold transition ${chatMode === 'personal' ? 'bg-[#e4f0e9] text-[#102019] shadow-sm' : 'text-[#9bb2a5]'}`}>💬 Personal Chat</button>
               <button onClick={() => setChatMode('group')} className={`rounded-xl px-3 py-3 text-sm font-semibold transition ${chatMode === 'group' ? 'bg-[#e4f0e9] text-[#102019] shadow-sm' : 'text-[#9bb2a5]'}`}>🌐 Anonymous Group</button>
             </div>
-            {chatMode === 'personal' ? <Chat token={token} /> : <GroupChat token={token} />}
+            {chatMode === 'personal' ? <Chat token={token} online={online} /> : <GroupChat token={token} />}
           </>}
         </section>
       </div>
