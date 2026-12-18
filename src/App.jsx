@@ -2,6 +2,7 @@ import { useCallback, useEffect, useState } from 'react'
 import { sb, getToken } from './lib'
 import Verify from './Verify'
 import Chat from './Chat'
+import GroupChat from './GroupChat'
 import Admin from './Admin'
 
 export default function App() {
@@ -12,6 +13,7 @@ function Main() {
   const [token] = useState(getToken)
   const [status, setStatus] = useState('loading')
   const [online, setOnline] = useState(0)
+  const [chatMode, setChatMode] = useState('personal')
   const [statusError, setStatusError] = useState('')
   const refresh = useCallback(async () => {
     const { data, error } = await sb.rpc('get_status', { t: token })
@@ -60,7 +62,13 @@ function Main() {
           {status === 'none' && <Verify token={token} onDone={done} />}
           {status === 'rejected' && <Verify token={token} rejected onDone={done} />}
           {status === 'pending' && <div className="m-auto max-w-sm text-center"><div className="mx-auto mb-5 grid h-16 w-16 place-items-center rounded-2xl bg-amber-50 text-2xl">⌛</div><h2 className="text-2xl font-semibold">Request under review</h2><p className="mt-3 text-sm leading-6 text-slate-500">Your student card has been submitted. Once an NSC admin approves it, you can start connecting with other students.</p><p className="mt-6 text-xs text-slate-400">This page updates automatically.</p></div>}
-          {status === 'approved' && <Chat token={token} />}
+          {status === 'approved' && <>
+            <div className="mb-4 grid grid-cols-2 gap-2 rounded-2xl bg-slate-100 p-1.5">
+              <button onClick={() => setChatMode('personal')} className={`rounded-xl px-3 py-3 text-sm font-semibold transition ${chatMode === 'personal' ? 'bg-white text-blue-800 shadow-sm' : 'text-slate-500'}`}>💬 Personal Chat</button>
+              <button onClick={() => setChatMode('group')} className={`rounded-xl px-3 py-3 text-sm font-semibold transition ${chatMode === 'group' ? 'bg-white text-indigo-800 shadow-sm' : 'text-slate-500'}`}>🌐 Anonymous Group</button>
+            </div>
+            {chatMode === 'personal' ? <Chat token={token} /> : <GroupChat token={token} />}
+          </>}
         </section>
       </div>
       <p className="mx-auto mt-5 max-w-5xl text-center text-xs text-slate-400">Please be respectful. Never share passwords, private contact details or sensitive information with strangers.</p>
