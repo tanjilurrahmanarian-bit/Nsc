@@ -32,6 +32,8 @@ export default function GroupChat({ token, onBack }) {
   const [reason, setReason] = useState('Inappropriate or harmful message')
   const channelRef = useRef(null)
   const bottomRef = useRef(null)
+  const messagesContainerRef = useRef(null)
+  const readTracked = useRef(new Set())
   const inputRef = useRef(null)
   const seen = useRef(new Set())
 
@@ -120,6 +122,29 @@ export default function GroupChat({ token, onBack }) {
     bottomRef.current?.scrollIntoView({ behavior: 'smooth', block: 'end' })
   }, [messages])
 
+  useEffect(() => {
+    const container = messagesContainerRef.current
+    if (!container || typeof IntersectionObserver === 'undefined') return
+    const observer = new IntersectionObserver((entries) => {
+      entries.forEach((entry) => {
+        if (!entry.isIntersecting || entry.intersectionRatio < 0.6) return
+        const id = entry.target.getAttribute('data-message-id')
+        const msg = messages.find((item) => item.id === id)
+        if (!id || !msg || msg.isMine || readTracked.current.has(id)) return
+        readTracked.current.add(id)
+        void sb.rpc('mark_group_message_read', { t: token, mid: id })
+          .then(({ error: readError }) => {
+            if (readError) {
+              readTracked.current.delete(id)
+              console.warn('Could not save group read receipt', readError)
+            }
+          })
+      })
+    }, { root: container, threshold: 0.6 })
+    container.querySelectorAll('[data-message-id]').forEach((node) => observer.observe(node))
+    return () => observer.disconnect()
+  }, [messages, token])
+
   const send = async (event) => {
     event.preventDefault()
     const value = clean(draft.trim()).slice(0, 1000)
@@ -178,11 +203,11 @@ export default function GroupChat({ token, onBack }) {
           <span className="rounded-full border border-emerald-900 bg-emerald-950/70 px-3 py-1.5 text-xs font-semibold text-emerald-300">{online} online</span>
         </div>
       </header>
-      <p className="shrink-0 border-b border-white/5 bg-[#102019] px-3 py-1.5 text-[10px] leading-4 text-[#a9c0b3] sm:text-xs sm:leading-5">Messages are visible to all approved members and remain available when you return. Your real identity and student ID are hidden from other students, but authorized NSC admins can review messages and the related verification ID card for safety.</p>
+      <p className="shrink-0 border-b border-white/5 bg-[#102019] px-3 py-1.5 text-[10px] leading-4 text-[#a9c0b3] sm:text-xs sm:leading-5">Messages are visible to approved members and remain available when you return. When a message is visible on your screen, its read receipt is recorded. Only authorized NSC admins can see who viewed a message and access the related private student ID card for safety.</p>
       {error && <p role="status" className="mb-3 rounded-xl border border-amber-100 bg-amber-50 p-3 text-sm text-amber-800">{error}</p>}
-      <div className="min-h-0 flex-1 space-y-2 overflow-y-auto overscroll-contain bg-[radial-gradient(#183126_1px,transparent_1px)] [background-size:28px_28px] px-3 py-3 sm:px-5" aria-live="polite">
+      <div ref={messagesContainerRef} className="min-h-0 flex-1 space-y-2 overflow-y-auto overscroll-contain bg-[radial-gradient(#183126_1px,transparent_1px)] [background-size:28px_28px] px-3 py-3 sm:px-5" aria-live="polite">
         {messages.length === 0 && <div className="grid min-h-48 place-items-center text-center"><div><div className="mb-2 text-3xl">👋</div><p className="text-sm font-semibold text-slate-700">Start the conversation</p><p className="mt-1 text-xs text-slate-400">Be respectful and keep personal details private.</p></div></div>}
-        {messages.map((m) => <article key={m.id} className={`w-fit max-w-[78%] rounded-2xl border border-emerald-300/10 px-3 py-2 shadow-sm ${m.isMine ? "ml-auto rounded-tr-md bg-[#176b53]" : "mr-auto rounded-tl-md bg-[#193329]"}`}>
+        {messages.map((m) => <article key={m.id} data-message-id={m.id} className={`group-message w-fit max-w-[78%] rounded-2xl border border-emerald-300/10 px-3 py-2 shadow-sm ${m.isMine ? "ml-auto rounded-tr-md bg-[#176b53]" : "mr-auto rounded-tl-md bg-[#193329]"}`}>
           <div className="mb-1 flex items-center justify-between gap-2"><span className="text-xs font-bold text-emerald-300">{m.author}</span><time className="text-[10px] text-[#9bb2a5]">{new Date(m.at).toLocaleString([], { dateStyle: 'short', timeStyle: 'short' })}</time></div>
           {m.replyText && <div className="mb-2 rounded-lg border-l-2 border-emerald-400 bg-[#10251c] px-3 py-2 text-xs text-[#b5c9bc]"><b>{m.replyAuthor || 'Anonymous'}:</b> {m.replyText}</div>}
           <p className="whitespace-pre-wrap break-words text-sm leading-5 text-[#eff8f2]">{m.text}</p>
