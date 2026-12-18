@@ -1,0 +1,185 @@
+import { useCallback, useEffect, useState } from 'react'
+import { sb } from './lib'
+
+const initials = (name = 'Student') => name.trim().split(/\s+/).slice(0, 2).map(x => x[0]).join('').toUpperCase()
+const timeAgo = (value) => {
+  const mins = Math.max(1, Math.floor((Date.now() - new Date(value).getTime()) / 60000))
+  if (mins < 60) return mins + 'm ago'
+  if (mins < 1440) return Math.floor(mins / 60) + 'h ago'
+  return Math.floor(mins / 1440) + 'd ago'
+}
+
+export default function SocialHome({ onLegacyChat }) {
+  const [session, setSession] = useState(null)
+  const [profile, setProfile] = useState(null)
+  const [posts, setPosts] = useState([])
+  const [mode, setMode] = useState('login')
+  const [loading, setLoading] = useState(true)
+  const [busy, setBusy] = useState(false)
+  const [error, setError] = useState('')
+  const [email, setEmail] = useState('')
+  const [password, setPassword] = useState('')
+  const [fullName, setFullName] = useState('')
+  const [username, setUsername] = useState('')
+  const [draft, setDraft] = useState('')
+  const [activeTab, setActiveTab] = useState('home')
+
+  const loadProfile = useCallback(async (user) => {
+    if (!user) { setProfile(null); return }
+    const { data, error: profileError } = await sb.from('social_profiles').select('*').eq('user_id', user.id).maybeSingle()
+    if (profileError) throw profileError
+    setProfile(data)
+  }, [])
+
+  const loadFeed = useCallback(async () => {
+    const { data, error: feedError } = await sb.from('social_posts')
+      .select('id,body,media_url,media_type,created_at,author_id,social_profiles!social_posts_author_id_fkey(full_name,username,avatar_url,verification_status),social_reactions(count),social_comments(count)')
+      .order('created_at', { ascending: false }).limit(30)
+    if (feedError) throw feedError
+    setPosts(data || [])
+  }, [])
+
+  useEffect(() => {
+    let alive = true
+    sb.auth.getSession().then(async ({ data }) => {
+      if (!alive) return
+      setSession(data.session)
+      if (data.session) {
+        try { await loadProfile(data.session.user); if (alive) await loadFeed() }
+        catch (e) { if (alive) setError(e.message) }
+      }
+      if (alive) setLoading(false)
+    })
+    const { data: listener } = sb.auth.onAuthStateChange((_event, next) => {
+      setSession(next)
+      if (!next) { setProfile(null); setPosts([]) }
+      else setTimeout(() => loadProfile(next.user).then(loadFeed).catch(e => setError(e.message)), 0)
+    })
+    return () => { alive = false; listener.subscription.unsubscribe() }
+  }, [loadFeed, loadProfile])
+
+  async function authenticate(e) {
+    e.preventDefault(); setBusy(true); setError('')
+    try {
+      if (mode === 'signup') {
+        const { data, error: authError } = await sb.auth.signUp({ email, password, options: { data: { full_name: fullName.trim(), username: username.trim().toLowerCase() } } })
+        if (authError) throw authError
+        if (data.session) {
+          const { error: insertError } = await sb.from('social_profiles').insert({ user_id: data.user.id, full_name: fullName.trim(), username: username.trim().toLowerCase() })
+          if (insertError) throw insertError
+          await loadProfile(data.user)
+        } else {
+          setError('Account created. Email confirmation may be required; sign in after confirming your email.')
+          setMode('login')
+        }
+      } else {
+        const { error: authError } = await sb.auth.signInWithPassword({ email, password })
+        if (authError) throw authError
+      }
+    } catch (e) { setError(e.message) }
+    finally { setBusy(false) }
+  }
+
+  async function createProfile(e) {
+    e.preventDefault(); setBusy(true); setError('')
+    try {
+      const { error: insertError } = await sb.from('social_profiles').insert({
+        user_id: session.user.id, full_name: fullName.trim(), username: username.trim().toLowerCase()
+      })
+      if (insertError) throw insertError
+      await loadProfile(session.user)
+    } catch (e) { setError(e.message) }
+    finally { setBusy(false) }
+  }
+
+  async function publish(e) {
+    e.preventDefault()
+    if (!draft.trim() || !profile) return
+    setBusy(true); setError('')
+    try {
+      const { error: postError } = await sb.from('social_posts').insert({ author_id: session.user.id, body: draft.trim() })
+      if (postError) throw postError
+      setDraft('')
+      await loadFeed()
+    } catch (e) { setError(e.message) }
+    finally { setBusy(false) }
+  }
+
+  async function toggleLike(postId) {
+    const existing = await sb.from('social_reactions').select('post_id').eq('post_id', postId).eq('user_id', session.user.id).maybeSingle()
+    if (existing.error) { setError(existing.error.message); return }
+    const result = existing.data
+      ? await sb.from('social_reactions').delete().eq('post_id', postId).eq('user_id', session.user.id)
+      : await sb.from('social_reactions').insert({ post_id: postId, user_id: session.user.id, reaction: 'like' })
+    if (result.error) setError(result.error.message)
+    else loadFeed()
+  }
+
+  if (loading) return <div className="min-h-screen grid place-items-center bg-slate-50 text-slate-500">Loading NSC Social…</div>
+
+  if (!session) return (
+    <main className="min-h-screen bg-[#f5f7fb] px-4 py-8 flex items-center justify-center">
+      <div className="w-full max-w-5xl overflow-hidden rounded-[2rem] bg-white shadow-2xl grid md:grid-cols-2">
+        <section className="bg-gradient-to-br from-[#10264d] via-[#174477] to-[#3679bd] p-8 md:p-12 text-white flex flex-col justify-between min-h-[360px]">
+          <div><div className="text-sm font-bold tracking-[.24em] text-blue-100">NSC SOCIAL</div><h1 className="mt-12 text-4xl md:text-5xl font-semibold leading-tight">Your campus.<br/>Your people.</h1><p className="mt-5 text-blue-100 leading-7">A verified student network to share ideas, discover communities and stay connected.</p></div>
+          <div className="mt-12 text-sm text-blue-100/80">Narsingdi Science College · Growing across Bangladesh</div>
+        </section>
+        <section className="p-7 md:p-12">
+          <h2 className="text-2xl font-bold text-slate-900">{mode === 'login' ? 'Welcome back' : 'Create your account'}</h2>
+          <p className="mt-2 text-sm text-slate-500">Use your account to join the student community.</p>
+          <form onSubmit={authenticate} className="mt-7 space-y-4">
+            {mode === 'signup' && <>
+              <input required minLength="2" maxLength="80" value={fullName} onChange={e => setFullName(e.target.value)} placeholder="Full name" className="w-full rounded-xl border border-slate-200 px-4 py-3 outline-none focus:border-blue-500"/>
+              <input required minLength="3" maxLength="24" pattern="[A-Za-z0-9_]+" value={username} onChange={e => setUsername(e.target.value)} placeholder="Username (letters, numbers, _)" className="w-full rounded-xl border border-slate-200 px-4 py-3 outline-none focus:border-blue-500"/>
+            </>}
+            <input required type="email" value={email} onChange={e => setEmail(e.target.value)} placeholder="Email address" className="w-full rounded-xl border border-slate-200 px-4 py-3 outline-none focus:border-blue-500"/>
+            <input required minLength="8" type="password" value={password} onChange={e => setPassword(e.target.value)} placeholder="Password (at least 8 characters)" className="w-full rounded-xl border border-slate-200 px-4 py-3 outline-none focus:border-blue-500"/>
+            {error && <p className="rounded-xl bg-rose-50 p-3 text-sm text-rose-700">{error}</p>}
+            <button disabled={busy} className="w-full rounded-xl bg-[#173d76] px-4 py-3 font-semibold text-white hover:bg-[#102b55] disabled:opacity-60">{busy ? 'Please wait…' : mode === 'login' ? 'Sign in' : 'Create account'}</button>
+          </form>
+          <button onClick={() => { setMode(mode === 'login' ? 'signup' : 'login'); setError('') }} className="mt-5 text-sm font-semibold text-blue-700">{mode === 'login' ? 'New here? Create an account' : 'Already registered? Sign in'}</button>
+          <p className="mt-8 text-xs leading-5 text-slate-400">Student verification is required before posting or interacting. Your student ID card is never shown publicly.</p>
+        </section>
+      </div>
+    </main>
+  )
+
+  if (!profile) return (
+    <main className="min-h-screen bg-slate-50 p-4 grid place-items-center"><form onSubmit={createProfile} className="w-full max-w-md rounded-3xl bg-white p-7 shadow-xl">
+      <div className="text-xs font-bold tracking-[.2em] text-blue-700">NSC SOCIAL</div><h1 className="mt-3 text-2xl font-bold">Set up your profile</h1><p className="mt-2 text-sm text-slate-500">Your public name and username will appear on posts.</p>
+      <div className="mt-6 space-y-3"><input required minLength="2" maxLength="80" value={fullName} onChange={e => setFullName(e.target.value)} placeholder="Full name" className="w-full rounded-xl border p-3"/><input required minLength="3" maxLength="24" pattern="[A-Za-z0-9_]+" value={username} onChange={e => setUsername(e.target.value)} placeholder="Username" className="w-full rounded-xl border p-3"/></div>
+      {error && <p className="mt-3 text-sm text-rose-600">{error}</p>}<button disabled={busy} className="mt-5 w-full rounded-xl bg-blue-700 p-3 font-semibold text-white">{busy ? 'Saving…' : 'Create profile'}</button>
+      <button type="button" onClick={() => sb.auth.signOut()} className="mt-3 w-full text-sm text-slate-500">Sign out</button>
+    </form></main>
+  )
+
+  if (profile.verification_status !== 'verified') return (
+    <main className="min-h-screen bg-[#f5f7fb] p-4 grid place-items-center"><div className="w-full max-w-lg rounded-3xl bg-white p-8 text-center shadow-xl">
+      <div className="mx-auto grid h-16 w-16 place-items-center rounded-2xl bg-amber-50 text-3xl">⌛</div><h1 className="mt-5 text-2xl font-bold text-slate-900">Profile awaiting verification</h1><p className="mt-3 text-slate-600">Your account is created, but a college admin must verify your student status before you can post, like or comment.</p><p className="mt-3 text-sm text-slate-400">Signed in as {profile.full_name} · @{profile.username}</p><button onClick={() => sb.auth.signOut()} className="mt-6 rounded-xl border px-5 py-3 text-sm font-semibold">Sign out</button></div></main>
+  )
+
+  return (
+    <div className="min-h-screen bg-[#f5f7fb] pb-24 text-slate-900">
+      <header className="sticky top-0 z-20 border-b border-slate-200/80 bg-white/90 backdrop-blur-xl">
+        <div className="mx-auto flex max-w-7xl items-center gap-4 px-4 py-3">
+          <div className="text-xl font-black tracking-tight text-[#173d76]">NSC<span className="text-slate-900"> Social</span></div>
+          <div className="hidden flex-1 md:block"><input placeholder="Search students, posts and communities" className="w-full max-w-xl rounded-full bg-slate-100 px-5 py-2.5 text-sm outline-none focus:ring-2 focus:ring-blue-200"/></div>
+          <div className="ml-auto flex items-center gap-2"><button className="rounded-full bg-slate-100 px-3 py-2 text-sm">🔔</button><div className="grid h-9 w-9 place-items-center rounded-full bg-blue-100 text-sm font-bold text-blue-800">{initials(profile.full_name)}</div><button onClick={() => sb.auth.signOut()} className="text-xs font-semibold text-slate-500">Sign out</button></div>
+        </div>
+      </header>
+      <div className="mx-auto grid max-w-7xl gap-6 px-4 py-6 lg:grid-cols-[220px_minmax(0,640px)_280px]">
+        <aside className="hidden lg:block"><div className="sticky top-24 rounded-2xl bg-white p-3 shadow-sm">{[['home','🏠','Home'],['explore','🔎','Explore'],['communities','👥','Communities'],['messages','💬','Messages'],['profile','👤','My profile']].map(([id,icon,label]) => <button key={id} onClick={() => setActiveTab(id)} className={`mb-1 flex w-full items-center gap-3 rounded-xl px-3 py-3 text-left text-sm font-semibold ${activeTab===id?'bg-blue-50 text-blue-800':'text-slate-600 hover:bg-slate-50'}`}>{icon} {label}</button>)}<div className="mt-4 border-t pt-4"><button onClick={onLegacyChat} className="w-full rounded-xl border border-slate-200 px-3 py-2 text-sm font-semibold text-slate-600">Open legacy chat</button></div></div></aside>
+        <main className="min-w-0">
+          <div className="mb-5 flex items-center justify-between"><div><p className="text-xs font-bold uppercase tracking-[.18em] text-blue-700">Campus community</p><h1 className="mt-1 text-2xl font-bold">Your feed</h1></div><span className="rounded-full bg-emerald-50 px-3 py-1.5 text-xs font-semibold text-emerald-700">✓ Verified student</span></div>
+          <form onSubmit={publish} className="mb-5 rounded-2xl bg-white p-4 shadow-sm"><div className="flex gap-3"><div className="grid h-10 w-10 shrink-0 place-items-center rounded-full bg-blue-100 font-bold text-blue-800">{initials(profile.full_name)}</div><textarea value={draft} onChange={e=>setDraft(e.target.value)} maxLength={5000} rows={3} placeholder="Share something with your campus…" className="min-w-0 flex-1 resize-y rounded-xl bg-slate-50 p-3 text-sm outline-none focus:ring-2 focus:ring-blue-100"/></div><div className="mt-3 flex items-center justify-between border-t pt-3"><span className="text-xs text-slate-400">Be kind. Keep the community safe.</span><button disabled={busy||!draft.trim()} className="rounded-xl bg-[#173d76] px-5 py-2.5 text-sm font-semibold text-white disabled:opacity-50">Publish post</button></div></form>
+          {error && <p className="mb-4 rounded-xl bg-rose-50 p-3 text-sm text-rose-700">{error}</p>}
+          <div className="mb-4 flex gap-2"><button onClick={loadFeed} className="rounded-full bg-white px-4 py-2 text-sm font-semibold text-slate-700 shadow-sm">Latest</button><button className="rounded-full bg-white px-4 py-2 text-sm text-slate-500 shadow-sm">Following</button></div>
+          {posts.length===0 && <div className="rounded-2xl bg-white p-10 text-center shadow-sm"><div className="text-4xl">🌱</div><h2 className="mt-3 font-bold">Your community starts here</h2><p className="mt-2 text-sm text-slate-500">Be the first to share something with verified students.</p></div>}
+          <div className="space-y-4">{posts.map(post => <article key={post.id} className="rounded-2xl bg-white p-5 shadow-sm"><div className="flex items-center gap-3"><div className="grid h-10 w-10 place-items-center rounded-full bg-gradient-to-br from-blue-100 to-indigo-100 font-bold text-blue-800">{initials(post.social_profiles?.full_name)}</div><div className="min-w-0 flex-1"><p className="truncate text-sm font-bold">{post.social_profiles?.full_name || 'Student'} <span className="font-normal text-slate-400">@{post.social_profiles?.username}</span></p><p className="text-xs text-slate-400">{timeAgo(post.created_at)} · NSC</p></div><button className="text-slate-400">•••</button></div><p className="mt-4 whitespace-pre-wrap text-[15px] leading-7">{post.body}</p>{post.media_url && <img src={post.media_url} alt="" className="mt-3 max-h-[480px] w-full rounded-xl object-cover"/>}<div className="mt-4 flex items-center gap-5 border-t pt-3 text-sm text-slate-500"><button onClick={()=>toggleLike(post.id)} className="font-semibold hover:text-blue-700">♡ Like · {post.social_reactions?.[0]?.count || 0}</button><span>▢ Comment · {post.social_comments?.[0]?.count || 0}</span><button className="ml-auto">↗ Share</button></div></article>)}</div>
+        </main>
+        <aside className="hidden lg:block"><div className="sticky top-24 space-y-4"><section className="rounded-2xl bg-white p-5 shadow-sm"><h3 className="font-bold">About NSC Social</h3><p className="mt-2 text-sm leading-6 text-slate-500">A trusted space for verified students to connect, learn and share campus life.</p><div className="mt-4 flex flex-wrap gap-2"><span className="rounded-full bg-blue-50 px-2.5 py-1 text-xs text-blue-700">#NSC</span><span className="rounded-full bg-blue-50 px-2.5 py-1 text-xs text-blue-700">#CampusLife</span></div></section><section className="rounded-2xl bg-white p-5 shadow-sm"><h3 className="font-bold">Community guidelines</h3><ul className="mt-3 space-y-2 text-sm text-slate-500"><li>• Respect every student</li><li>• Share authentic information</li><li>• No harassment or bullying</li><li>• Report harmful content</li></ul></section></div></aside>
+      </div>
+      <nav className="fixed inset-x-0 bottom-0 z-30 flex justify-around border-t bg-white/95 px-2 py-3 backdrop-blur lg:hidden">{[['home','⌂','Home'],['explore','⌕','Explore'],['create','＋','Create'],['messages','✉','Chats'],['profile','◎','Profile']].map(([id,icon,label])=><button key={id} onClick={()=>{setActiveTab(id);if(id==='create')document.querySelector('textarea')?.focus()}} className={`flex flex-col items-center gap-1 text-xs ${activeTab===id?'font-bold text-blue-700':'text-slate-500'}`}><span className="text-xl">{icon}</span>{label}</button>)}</nav>
+    </div>
+  )
+}
