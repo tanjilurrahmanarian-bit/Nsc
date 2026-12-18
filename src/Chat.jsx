@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { sb, clean } from './lib'
 
-export default function Chat({ token }) {
+export default function Chat({ token, online = 0 }) {
   const [batchOnly, setBatchOnly] = useState(false)
   const [phase, setPhase] = useState('idle')
   const [room, setRoom] = useState(null)
@@ -133,7 +133,7 @@ export default function Chat({ token }) {
       <div className="mb-3 flex shrink-0 items-center justify-between gap-3 rounded-[22px] border border-white/5 bg-[#102019] px-4 py-3 shadow-lg">
         <div className="flex items-center gap-3">
           <div className="grid h-12 w-12 place-items-center rounded-full bg-gradient-to-br from-emerald-400 to-rose-400 text-2xl text-white">✦</div>
-          <div><h2 className="text-base font-bold tracking-tight text-[#eef8f1] sm:text-lg">Chatting with a stranger</h2><p className="mt-0.5 flex items-center gap-2 text-xs text-[#9bb2a5]"><span className="h-2 w-2 rounded-full bg-emerald-400" /> Connected · NSC verified</p></div>
+          <div><h2 className="text-base font-bold tracking-tight text-[#eef8f1] sm:text-lg">Chatting with a stranger</h2><div className="mt-1 flex flex-wrap items-center gap-2 text-xs text-[#9bb2a5]"><span className="flex items-center gap-1.5"><span className="h-2 w-2 rounded-full bg-emerald-400" /> Connected · NSC verified</span><span className="rounded-full border border-emerald-900/70 bg-emerald-950/60 px-2 py-1 text-[11px] font-semibold text-emerald-300">{online} active now</span></div></div>
         </div>
         <span className="inline-flex items-center gap-1.5 rounded-full border border-emerald-100 bg-emerald-50 px-3 py-1.5 text-xs font-semibold text-emerald-700"><span className="h-1.5 w-1.5 rounded-full bg-emerald-500" /> Verified</span>
       </div>
