@@ -12,6 +12,25 @@ export default function App() {
 }
 
 function Main() {
+  // Keep the chat layout inside the visible area when Android's keyboard opens.
+  useEffect(() => {
+    const viewport = window.visualViewport
+    const updateHeight = () => {
+      const height = viewport?.height || window.innerHeight
+      document.documentElement.style.setProperty('--app-height', height + 'px')
+    }
+    updateHeight()
+    viewport?.addEventListener('resize', updateHeight)
+    viewport?.addEventListener('scroll', updateHeight)
+    window.addEventListener('resize', updateHeight)
+    return () => {
+      viewport?.removeEventListener('resize', updateHeight)
+      viewport?.removeEventListener('scroll', updateHeight)
+      window.removeEventListener('resize', updateHeight)
+      document.documentElement.style.removeProperty('--app-height')
+    }
+  }, [])
+
   const [token] = useState(getToken)
   const [status, setStatus] = useState('loading')
   const [online, setOnline] = useState(0)
@@ -38,8 +57,8 @@ function Main() {
   const done = () => { setStatus('pending'); refresh() }
 
   return (
-    <main className={status === 'approved' ? "min-h-screen bg-[#07130f] p-0 text-[#e6f1eb]" : "min-h-screen bg-[#f4f7fc] px-4 py-8 text-slate-900 sm:py-12"}>
-      <div className={status === 'approved' ? (chatMode === 'group' ? "mx-auto flex h-[100dvh] min-h-0 w-full max-w-none flex-col overflow-hidden bg-[#07130f]" : "mx-auto flex h-[100dvh] min-h-0 w-full max-w-5xl flex-col overflow-hidden bg-[#07130f] md:px-3 md:py-3") : "mx-auto flex min-h-[80vh] max-w-5xl flex-col overflow-hidden rounded-[2rem] border border-white bg-white shadow-[0_24px_80px_-30px_rgba(23,54,100,.22)] md:flex-row"}>
+    <main className={status === 'approved' ? "h-[var(--app-height,100dvh)] min-h-0 overflow-hidden bg-[#07130f] p-0 text-[#e6f1eb]" : "min-h-screen bg-[#f4f7fc] px-4 py-8 text-slate-900 sm:py-12"}>
+      <div className={status === 'approved' ? (chatMode === 'group' ? "mx-auto flex h-[var(--app-height,100dvh)] min-h-0 w-full max-w-none flex-col overflow-hidden bg-[#07130f]" : "mx-auto flex h-[var(--app-height,100dvh)] min-h-0 w-full max-w-5xl flex-col overflow-hidden bg-[#07130f] md:px-3 md:py-3") : "mx-auto flex min-h-[80vh] max-w-5xl flex-col overflow-hidden rounded-[2rem] border border-white bg-white shadow-[0_24px_80px_-30px_rgba(23,54,100,.22)] md:flex-row"}>
         {status !== 'approved' && <section className="relative flex flex-col justify-between overflow-hidden bg-gradient-to-br from-[#10264d] via-[#173d76] to-[#2563a8] p-7 text-white md:w-[42%] md:p-10">
           <div className="pointer-events-none absolute -right-24 -top-24 h-72 w-72 rounded-full border border-white/10" />
           <div className="pointer-events-none absolute -bottom-32 -left-20 h-72 w-72 rounded-full border border-white/10" />
