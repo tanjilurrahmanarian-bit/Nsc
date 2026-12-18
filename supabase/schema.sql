@@ -124,3 +124,79 @@ commit;
 -- Tables: group_messages (persistent history) and group_reports (admin review).
 -- RPCs: get_group_messages, post_group_message, report_group_message.
 -- Group reports are readable only by authenticated admins via is_nsc_admin().
+
+
+-- Persistent anonymous group chat. Run on an existing NSC database if needed.
+create table if not exists public.group_messages (
+  id uuid primary key default gen_random_uuid(),
+  device_token text not null references public.verifications(device_token) on delete cascade,
+  author_label text not null check (length(author_label) between 1 and 32),
+  content text not null check (length(content) between 1 and 1000),
+  reply_to uuid references public.group_messages(id) on delete set null,
+  created_at timestamptz not null default now()
+);
+create index if not exists group_messages_created_idx on public.group_messages(created_at desc);
+alter table public.group_messages enable row level security;
+revoke all on public.group_messages from anon, authenticated;
+
+create table if not exists public.group_reports (
+  id uuid primary key default gen_random_uuid(),
+  message_id uuid references public.group_messages(id) on delete set null,
+  reason text not null check (length(reason) between 1 and 300),
+  message_snapshot text not null check (length(message_snapshot) between 1 and 1000),
+  reporter_token text not null,
+  created_at timestamptz not null default now()
+);
+alter table public.group_reports enable row level security;
+revoke all on public.group_reports from anon, authenticated;
+grant select on public.group_reports to authenticated;
+drop policy if exists "admin read group reports" on public.group_reports;
+create policy "admin read group reports" on public.group_reports for select to authenticated using (public.is_nsc_admin());
+
+create or replace function public.get_group_messages(t text, lim integer default 60)
+returns table(id uuid, author_label text, content text, reply_to uuid, reply_author_label text, reply_content text, created_at timestamptz)
+language plpgsql security definer set search_path = ''
+as $$
+begin
+  if not exists (select 1 from public.verifications v where v.device_token=t and v.status='approved') then raise exception 'Student is not verified'; end if;
+  return query select m.id,m.author_label,m.content,m.reply_to,r.author_label,r.content,m.created_at
+    from public.group_messages m left join public.group_messages r on r.id=m.reply_to
+    order by m.created_at desc limit greatest(1,least(coalesce(lim,60),100));
+end;
+$$;
+
+create or replace function public.post_group_message(t text, body text, reply_id uuid default null)
+returns table(id uuid, author_label text, content text, reply_to uuid, reply_author_label text, reply_content text, created_at timestamptz)
+language plpgsql security definer set search_path = ''
+as $$
+declare new_id uuid; label text; clean_body text;
+begin
+  if not exists (select 1 from public.verifications v where v.device_token=t and v.status='approved') then raise exception 'Student is not verified'; end if;
+  clean_body := btrim(coalesce(body,''));
+  if length(clean_body)<1 or length(clean_body)>1000 then raise exception 'Message must be 1–1000 characters'; end if;
+  if reply_id is not null and not exists (select 1 from public.group_messages where group_messages.id=reply_id) then raise exception 'Reply target was not found'; end if;
+  label := 'Anonymous #' || upper(right(regexp_replace(t,'[^a-zA-Z0-9]','','g'),4));
+  insert into public.group_messages(device_token,author_label,content,reply_to) values(t,label,clean_body,reply_id) returning group_messages.id into new_id;
+  return query select m.id,m.author_label,m.content,m.reply_to,r.author_label,r.content,m.created_at
+    from public.group_messages m left join public.group_messages r on r.id=m.reply_to where m.id=new_id;
+end;
+$$;
+
+create or replace function public.report_group_message(t text, mid uuid, why text)
+returns void language plpgsql security definer set search_path = ''
+as $$
+declare snapshot text;
+begin
+  if not exists (select 1 from public.verifications v where v.device_token=t and v.status='approved') then raise exception 'Student is not verified'; end if;
+  if length(btrim(coalesce(why,'')))<1 or length(why)>300 then raise exception 'Invalid report reason'; end if;
+  select content into snapshot from public.group_messages where id=mid;
+  if snapshot is null then raise exception 'Message not found'; end if;
+  insert into public.group_reports(message_id,reason,message_snapshot,reporter_token) values(mid,btrim(why),snapshot,t);
+end;
+$$;
+revoke all on function public.get_group_messages(text,integer) from public;
+revoke all on function public.post_group_message(text,text,uuid) from public;
+revoke all on function public.report_group_message(text,uuid,text) from public;
+grant execute on function public.get_group_messages(text,integer) to anon, authenticated;
+grant execute on function public.post_group_message(text,text,uuid) to anon, authenticated;
+grant execute on function public.report_group_message(text,uuid,text) to anon, authenticated;
