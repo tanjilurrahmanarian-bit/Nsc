@@ -37,7 +37,7 @@ function Main() {
 
   return (
     <main className={status === 'approved' ? "min-h-screen bg-[#07130f] p-0 text-[#e6f1eb]" : "min-h-screen bg-[#f4f7fc] px-4 py-8 text-slate-900 sm:py-12"}>
-      <div className={status === 'approved' ? "mx-auto flex min-h-screen w-full max-w-5xl flex-col overflow-hidden bg-[#07130f] md:px-3 md:py-3" : "mx-auto flex min-h-[80vh] max-w-5xl flex-col overflow-hidden rounded-[2rem] border border-white bg-white shadow-[0_24px_80px_-30px_rgba(23,54,100,.22)] md:flex-row"}>
+      <div className={status === 'approved' ? "mx-auto flex h-[100dvh] min-h-0 w-full max-w-5xl flex-col overflow-hidden bg-[#07130f] md:px-3 md:py-3" : "mx-auto flex min-h-[80vh] max-w-5xl flex-col overflow-hidden rounded-[2rem] border border-white bg-white shadow-[0_24px_80px_-30px_rgba(23,54,100,.22)] md:flex-row"}>
         {status !== 'approved' && <section className="relative flex flex-col justify-between overflow-hidden bg-gradient-to-br from-[#10264d] via-[#173d76] to-[#2563a8] p-7 text-white md:w-[42%] md:p-10">
           <div className="pointer-events-none absolute -right-24 -top-24 h-72 w-72 rounded-full border border-white/10" />
           <div className="pointer-events-none absolute -bottom-32 -left-20 h-72 w-72 rounded-full border border-white/10" />
@@ -56,7 +56,7 @@ function Main() {
           </div>
         </section>}
 
-        <section className={status === 'approved' ? "flex min-h-screen flex-1 flex-col p-3 sm:p-5 md:min-h-[calc(100dvh-1.5rem)]" : "flex min-h-[560px] flex-1 flex-col justify-center p-5 sm:p-9 md:p-12"}>
+        <section className={status === 'approved' ? "flex min-h-0 flex-1 flex-col overflow-hidden p-3 pb-2 sm:p-5 md:min-h-0" : "flex min-h-[560px] flex-1 flex-col justify-center p-5 sm:p-9 md:p-12"}>
           {status === 'loading' && <div className="m-auto text-center"><div className="mx-auto mb-4 h-8 w-8 animate-spin rounded-full border-2 border-blue-100 border-t-blue-600" /><p className="text-sm text-slate-500">Checking your student status…</p></div>}
           {status === 'error' && <div className="m-auto max-w-sm text-center"><h2 className="text-xl font-semibold">Connection issue</h2><p className="mt-2 text-sm text-slate-500">{statusError}</p><button onClick={refresh} className="mt-5 rounded-xl bg-slate-900 px-5 py-3 text-sm font-medium text-white">Try again</button></div>}
           {status === 'none' && <Verify token={token} onDone={done} />}
