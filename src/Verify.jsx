@@ -1,19 +1,8 @@
 import { useState } from 'react'
-import { createWorker } from 'tesseract.js'
 import { sb } from './lib'
 
-const MAX_BYTES = 6 * 1024 * 1024
+const MAX_BYTES = 4 * 1024 * 1024
 const ALLOWED_TYPES = ['image/jpeg', 'image/png', 'image/webp']
-
-const normalize = (value = '') => String(value).toLowerCase().replace(/[^a-z0-9]/g, '')
-const checkCardText = (value = '') => {
-  const text = normalize(value)
-  return {
-    college: text.includes(normalize('Narsingdi Science College')),
-    collegeCode: text.includes('3031'),
-    eiin: text.includes('134201'),
-  }
-}
 
 export default function Verify({ token, rejected, onDone }) {
   const [batch, setBatch] = useState("HSC '26")
@@ -33,7 +22,7 @@ export default function Verify({ token, rejected, onDone }) {
     }
     if (candidate.size > MAX_BYTES) {
       setFile(null)
-      setError('Image must be under 6 MB.')
+      setError('Image must be 4 MB or smaller.')
       return
     }
     setFile(candidate)
@@ -44,53 +33,19 @@ export default function Verify({ token, rejected, onDone }) {
     if (!file) return setError('Please choose a photo of your NSC ID card.')
     setBusy(true)
     setError('')
-    setScanMessage('Scanning card text…')
-
-    let scan = null
-    let worker = null
-    try {
-      worker = await createWorker('eng')
-      const { data } = await worker.recognize(file)
-      scan = checkCardText(data.text)
-    } catch {
-      // OCR is a preliminary aid only; an unreadable scan must not block manual review.
-      scan = null
-    } finally {
-      if (worker) await worker.terminate()
-    }
-
-    if (scan) {
-      const matched = Object.values(scan).every(Boolean)
-      setScanMessage(matched
-        ? 'Preliminary scan found the college name, college code and EIIN. Your request will still need admin review.'
-        : 'Some required details were not detected clearly. You can still submit the card for manual admin review.')
-    } else {
-      setScanMessage('Automatic text scan was unavailable. You can still submit the card for manual admin review.')
-    }
-
-    const extension = file.type === 'image/png' ? 'png' : file.type === 'image/webp' ? 'webp' : 'jpg'
-    const path = `${crypto.randomUUID()}.${extension}`
+    setScanMessage('Secure server-side OCR is checking your ID card…')
 
     try {
-      const { error: uploadError } = await sb.storage.from('id-cards').upload(path, file, {
-        contentType: file.type,
-        cacheControl: '0',
-        upsert: false,
-      })
-      if (uploadError) throw uploadError
+      const form = new FormData()
+      form.append('token', token)
+      form.append('batch', batch)
+      form.append('file', file)
 
-      const { error: submitError } = await sb.rpc('submit_verification', {
-        t: token,
-        b: batch,
-        p: path,
-      })
-      if (submitError) {
-        const { error: cleanupError } = await sb.storage.from('id-cards').remove([path])
-        if (cleanupError) {
-          throw new Error(`${submitError.message}. Also, the uploaded image could not be cleaned up: ${cleanupError.message}`)
-        }
-        throw submitError
-      }
+      const response = await fetch('/api/verify-id', { method: 'POST', body: form })
+      const result = await response.json().catch(() => ({}))
+      if (!response.ok) throw new Error(result.error || 'Could not submit verification. Please try again.')
+
+      setScanMessage(result.message || 'Your verification request was submitted.')
       setFile(null)
       onDone()
     } catch (e) {
@@ -107,10 +62,10 @@ export default function Verify({ token, rejected, onDone }) {
         {rejected && <p className="mt-2 rounded-lg bg-red-50 p-3 text-sm text-red-700">Your last submission was rejected. Please upload a clearer photo.</p>}
       </div>
       <div className="rounded-xl border border-slate-200 bg-slate-50 p-3 text-sm text-slate-600">
-        🔒 Your ID image is private. Admins may keep it for verification records and can review it again later. Don't upload unrelated documents.
+        🔒 Your ID image is private. It is stored in private Supabase storage and processed by OCR on the NSC Strangers Vercel server. It is not sent to an external OCR provider. Admins may keep it for verification records and review it again later.
       </div>
       <div className="rounded-xl border border-blue-100 bg-blue-50 p-3 text-sm text-blue-900">
-        The preliminary text scan checks for “Narsingdi Science College”, college code “3031” and EIIN “134201”. A match does not prove that a card is genuine; an NSC admin makes the final decision.
+        Server-side OCR checks for “Narsingdi Science College”, college code “3031” and EIIN “134201”. A match can automatically approve the account. An NSC admin can still reject an approved account after reviewing the ID card.
       </div>
       <div>
         <label className="mb-1 block text-sm font-medium" htmlFor="batch">Batch</label>
@@ -124,7 +79,7 @@ export default function Verify({ token, rejected, onDone }) {
         <input id="id-card" type="file" accept="image/jpeg,image/png,image/webp"
           onChange={(e) => chooseFile(e.target.files?.[0] || null)}
           className="block w-full text-sm file:mr-3 file:rounded-lg file:border-0 file:bg-slate-100 file:px-3 file:py-2 file:text-slate-700" />
-        <p className="mt-1 text-xs text-slate-400">JPG, PNG, or WebP · Maximum 6 MB</p>
+        <p className="mt-1 text-xs text-slate-400">JPG, PNG, or WebP · Maximum 4 MB</p>
       </div>
       {file && <p className="text-sm text-slate-500">Selected: {file.name}</p>}
       {scanMessage && <p role="status" className="text-sm text-blue-800">{scanMessage}</p>}
