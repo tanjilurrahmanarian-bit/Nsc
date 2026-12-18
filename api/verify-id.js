@@ -116,8 +116,7 @@ export default async function handler(req, res) {
   try {
     worker = await createWorker('eng', 1, {
       langPath: 'https://tessdata.projectnaptha.com/4.0.0_best',
-      // Load WASM core from a CDN; Vercel's function bundler omits the local .wasm assets.
-      corePath: 'https://cdn.jsdelivr.net/npm/tesseract.js-core@6.1.2',
+      // Node.js loads the core from the installed package; vercel.json includes its WASM assets.
       logger: () => {},
     })
     const { data } = await worker.recognize(fileBuffer)
