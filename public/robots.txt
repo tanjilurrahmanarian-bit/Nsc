@@ -1,0 +1,3 @@
+User-agent: *
+Allow: /
+Sitemap: https://nsc-strangers.vercel.app/sitemap.xml
