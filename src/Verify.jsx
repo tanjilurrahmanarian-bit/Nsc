@@ -1,5 +1,32 @@
 import { useState } from 'react'
-const MAX_BYTES = 4 * 1024 * 1024
+const MAX_BYTES = 12 * 1024 * 1024
+const TARGET_BYTES = 900 * 1024
+
+async function compressImage(file) {
+  const bitmap = await createImageBitmap(file)
+  try {
+    const maxDimension = 2000
+    const scale = Math.min(1, maxDimension / Math.max(bitmap.width, bitmap.height))
+    const canvas = document.createElement('canvas')
+    canvas.width = Math.max(1, Math.round(bitmap.width * scale))
+    canvas.height = Math.max(1, Math.round(bitmap.height * scale))
+    const context = canvas.getContext('2d', { alpha: false })
+    if (!context) throw new Error('Could not prepare the image. Please try another photo.')
+    context.fillStyle = '#fff'
+    context.fillRect(0, 0, canvas.width, canvas.height)
+    context.drawImage(bitmap, 0, 0, canvas.width, canvas.height)
+    let quality = 0.88
+    let blob = await new Promise((resolve) => canvas.toBlob(resolve, 'image/jpeg', quality))
+    while (blob && blob.size > TARGET_BYTES && quality > 0.5) {
+      quality -= 0.1
+      blob = await new Promise((resolve) => canvas.toBlob(resolve, 'image/jpeg', quality))
+    }
+    if (!blob || blob.size > 1024 * 1024) throw new Error('This image is too large to compress. Please choose a clearer, smaller photo.')
+    return new File([blob], file.name.replace(/\\.[^.]+$/, '') + '.jpg', { type: 'image/jpeg', lastModified: Date.now() })
+  } finally {
+    bitmap.close()
+  }
+}
 const ALLOWED_TYPES = ['image/jpeg', 'image/png', 'image/webp']
 
 export default function Verify({ token, rejected, onDone }) {
@@ -9,7 +36,7 @@ export default function Verify({ token, rejected, onDone }) {
   const [error, setError] = useState('')
   const [scanMessage, setScanMessage] = useState('')
 
-  const chooseFile = (candidate) => {
+  const chooseFile = async (candidate) => {
     setError('')
     setScanMessage('')
     if (!candidate) { setFile(null); return }
@@ -20,10 +47,18 @@ export default function Verify({ token, rejected, onDone }) {
     }
     if (candidate.size > MAX_BYTES) {
       setFile(null)
-      setError('Image must be 4 MB or smaller.')
+      setError('Image must be 12 MB or smaller.')
       return
     }
-    setFile(candidate)
+    try {
+      setScanMessage('Resizing image for secure upload…')
+      const optimized = await compressImage(candidate)
+      setFile(optimized)
+      setScanMessage(`Image optimized: ${(candidate.size / 1024 / 1024).toFixed(2)} MB → ${(optimized.size / 1024).toFixed(0)} KB`)
+    } catch (e) {
+      setFile(null)
+      setError(e?.message || 'Could not optimize this image.')
+    }
   }
 
   const submit = async (event) => {
@@ -60,7 +95,7 @@ export default function Verify({ token, rejected, onDone }) {
         {rejected && <p className="mt-2 rounded-lg bg-red-50 p-3 text-sm text-red-700">Your last submission was rejected. Please upload a clearer photo.</p>}
       </div>
       <div className="rounded-xl border border-slate-200 bg-slate-50 p-3 text-sm text-slate-600">
-        🔒 Your ID image is private. It is stored in private Supabase storage and processed by OCR on the NSC Strangers Vercel server. It is not sent to an external OCR provider. Admins may keep it for verification records and review it again later.
+        🔒 Your ID image is private. It is stored in private Supabase storage and processed by OCR on the NSC Strangers Vercel server. If OCR.space is enabled, the compressed image is sent to that provider for text recognition. Admins may keep it for verification records and review it again later.
       </div>
       <div className="rounded-xl border border-blue-100 bg-blue-50 p-3 text-sm text-blue-900">
         Server-side OCR checks for “Narsingdi Science College”, college code “3031” and EIIN “134201”. A match can automatically approve the account. An NSC admin can still reject an approved account after reviewing the ID card.
@@ -75,9 +110,9 @@ export default function Verify({ token, rejected, onDone }) {
       <div>
         <label className="mb-1 block text-sm font-medium" htmlFor="id-card">Student ID card photo</label>
         <input id="id-card" type="file" accept="image/jpeg,image/png,image/webp"
-          onChange={(e) => chooseFile(e.target.files?.[0] || null)}
+          onChange={(e) => { void chooseFile(e.target.files?.[0] || null) }}
           className="block w-full text-sm file:mr-3 file:rounded-lg file:border-0 file:bg-slate-100 file:px-3 file:py-2 file:text-slate-700" />
-        <p className="mt-1 text-xs text-slate-400">JPG, PNG, or WebP · Maximum 4 MB</p>
+        <p className="mt-1 text-xs text-slate-400">JPG, PNG, or WebP · Up to 12 MB selected; automatically compressed to under 1 MB before upload.</p>
       </div>
       {file && <p className="text-sm text-slate-500">Selected: {file.name}</p>}
       {scanMessage && <p role="status" className="text-sm text-blue-800">{scanMessage}</p>}
