@@ -25,6 +25,8 @@ export default function SocialHome({ onLegacyChat }) {
   const [draft, setDraft] = useState('')
   const [activeTab, setActiveTab] = useState('home')
   const [idCardFile, setIdCardFile] = useState(null)
+  const [recoveryMode, setRecoveryMode] = useState(false)
+  const [newPassword, setNewPassword] = useState('')
 
   const loadProfile = useCallback(async (user) => {
     if (!user) { setProfile(null); return }
@@ -52,7 +54,8 @@ export default function SocialHome({ onLegacyChat }) {
       }
       if (alive) setLoading(false)
     })
-    const { data: listener } = sb.auth.onAuthStateChange((_event, next) => {
+    const { data: listener } = sb.auth.onAuthStateChange((event, next) => {
+      if (event === 'PASSWORD_RECOVERY') { setRecoveryMode(true); setError('') }
       setSession(next)
       if (!next) { setProfile(null); setPosts([]) }
       else setTimeout(() => loadProfile(next.user).then(loadFeed).catch(e => setError(e.message)), 0)
@@ -78,6 +81,31 @@ export default function SocialHome({ onLegacyChat }) {
         const { error: authError } = await sb.auth.signInWithPassword({ email, password })
         if (authError) throw authError
       }
+    } catch (e) { setError(e.message) }
+    finally { setBusy(false) }
+  }
+
+  async function requestPasswordReset(e) {
+    e.preventDefault(); setBusy(true); setError('')
+    try {
+      const { error: resetError } = await sb.auth.resetPasswordForEmail(email.trim(), {
+        redirectTo: `${window.location.origin}${window.location.pathname}`
+      })
+      if (resetError) throw resetError
+      setError('Password reset link পাঠানো হয়েছে। Gmail inbox ও Spam folder দেখুন।')
+    } catch (e) { setError(e.message) }
+    finally { setBusy(false) }
+  }
+
+  async function saveNewPassword(e) {
+    e.preventDefault(); setBusy(true); setError('')
+    try {
+      if (newPassword.length < 8) throw new Error('Password কমপক্ষে ৮ অক্ষরের হতে হবে।')
+      const { error: updateError } = await sb.auth.updateUser({ password: newPassword })
+      if (updateError) throw updateError
+      setRecoveryMode(false); setNewPassword(''); setPassword('')
+      setError('নতুন Password সফলভাবে সেট হয়েছে। এখন থেকে নতুন Password দিয়ে Login করুন।')
+      await sb.auth.signOut()
     } catch (e) { setError(e.message) }
     finally { setBusy(false) }
   }
@@ -164,6 +192,19 @@ export default function SocialHome({ onLegacyChat }) {
 
   if (loading) return <div className="min-h-screen grid place-items-center bg-slate-50 text-slate-500">Loading NSC Social…</div>
 
+  if (recoveryMode) return (
+    <main className="min-h-screen bg-[#f5f7fb] px-4 py-8 flex items-center justify-center">
+      <form onSubmit={saveNewPassword} className="w-full max-w-md rounded-3xl bg-white p-8 shadow-xl">
+        <div className="text-xs font-bold tracking-[.2em] text-blue-700">NSC SOCIAL</div>
+        <h1 className="mt-4 text-2xl font-bold text-slate-900">Set a new password</h1>
+        <p className="mt-2 text-sm text-slate-500">Gmail-এর Reset link দিয়ে ফিরে এসেছেন। নতুন Password দিন।</p>
+        <input required minLength="8" type="password" value={newPassword} onChange={e => setNewPassword(e.target.value)} placeholder="New password (at least 8 characters)" className="mt-6 w-full rounded-xl border border-slate-200 bg-white px-4 py-3 text-slate-900 placeholder:text-slate-400 outline-none focus:border-blue-500" />
+        {error && <p className="mt-3 rounded-xl bg-rose-50 p-3 text-sm text-rose-700">{error}</p>}
+        <button disabled={busy} className="mt-4 w-full rounded-xl bg-[#173d76] px-4 py-3 font-semibold text-white disabled:opacity-60">{busy ? 'Saving…' : 'Update password'}</button>
+      </form>
+    </main>
+  )
+
   if (!session) return (
     <main className="min-h-screen bg-[#f5f7fb] px-4 py-8 flex items-center justify-center">
       <div className="w-full max-w-5xl overflow-hidden rounded-[2rem] bg-white shadow-2xl grid md:grid-cols-2">
@@ -174,7 +215,14 @@ export default function SocialHome({ onLegacyChat }) {
         <section className="p-7 md:p-12">
           <h2 className="text-2xl font-bold text-slate-900">{mode === 'login' ? 'Welcome back' : 'Create your account'}</h2>
           <p className="mt-2 text-sm text-slate-500">Use your account to join the student community.</p>
-          <form onSubmit={authenticate} className="mt-7 space-y-4">
+          {mode === 'recover' ? (
+            <form onSubmit={requestPasswordReset} className="mt-7 space-y-4">
+              <input required type="email" value={email} onChange={e => setEmail(e.target.value)} placeholder="Gmail address" className="w-full rounded-xl border border-slate-200 bg-white px-4 py-3 text-slate-900 placeholder:text-slate-400 outline-none focus:border-blue-500" />
+              {error && <p className="rounded-xl bg-rose-50 p-3 text-sm text-rose-700">{error}</p>}
+              <button disabled={busy} className="w-full rounded-xl bg-[#173d76] px-4 py-3 font-semibold text-white disabled:opacity-60">{busy ? 'Sending…' : 'Send reset link'}</button>
+              <button type="button" onClick={() => { setMode('login'); setError('') }} className="w-full text-sm font-semibold text-blue-700">Back to login</button>
+            </form>
+          ) : <form onSubmit={authenticate} className="mt-7 space-y-4">
             {mode === 'signup' && <>
               <input required minLength="2" maxLength="80" value={fullName} onChange={e => setFullName(e.target.value)} placeholder="Full name" className="w-full rounded-xl border border-slate-200 bg-white px-4 py-3 text-slate-900 placeholder:text-slate-400 outline-none focus:border-blue-500 focus:ring-2 focus:ring-blue-100"/>
               <input required minLength="3" maxLength="24" pattern="[A-Za-z0-9_]+" value={username} onChange={e => setUsername(e.target.value)} placeholder="Username (letters, numbers, _)" className="w-full rounded-xl border border-slate-200 px-4 py-3 outline-none focus:border-blue-500"/>
@@ -183,8 +231,9 @@ export default function SocialHome({ onLegacyChat }) {
             <input required minLength="8" type="password" value={password} onChange={e => setPassword(e.target.value)} placeholder="Password (at least 8 characters)" className="w-full rounded-xl border border-slate-200 px-4 py-3 outline-none focus:border-blue-500"/>
             {error && <p className="rounded-xl bg-rose-50 p-3 text-sm text-rose-700">{error}</p>}
             <button disabled={busy} className="w-full rounded-xl bg-[#173d76] px-4 py-3 font-semibold text-white hover:bg-[#102b55] disabled:opacity-60">{busy ? 'Please wait…' : mode === 'login' ? 'Sign in' : 'Create account'}</button>
-          </form>
-          <button onClick={() => { setMode(mode === 'login' ? 'signup' : 'login'); setError('') }} className="mt-5 text-sm font-semibold text-blue-700">{mode === 'login' ? 'New here? Create an account' : 'Already registered? Sign in'}</button>
+          </form>}
+          {mode === 'login' && <button type="button" onClick={() => { setMode('recover'); setError('') }} className="mt-4 block text-sm font-semibold text-blue-700">Forgot password?</button>}
+          {mode !== 'recover' && <button onClick={() => { setMode(mode === 'login' ? 'signup' : 'login'); setError('') }} className="mt-5 text-sm font-semibold text-blue-700">{mode === 'login' ? 'New here? Create an account' : 'Already registered? Sign in'}</button>}
           <p className="mt-8 text-xs leading-5 text-slate-400">Student verification is required before posting or interacting. Your student ID card is never shown publicly.</p>
         </section>
       </div>
