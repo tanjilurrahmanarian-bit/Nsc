@@ -1,5 +1,13 @@
 {
   "rewrites": [
-    { "source": "/(.*)", "destination": "/index.html" }
-  ]
+    {
+      "source": "/(.*)",
+      "destination": "/index.html"
+    }
+  ],
+  "functions": {
+    "api/verify-id.js": {
+      "includeFiles": "node_modules/tesseract.js-core/**/*"
+    }
+  }
 }
