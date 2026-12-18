@@ -138,7 +138,7 @@ export default function Chat({ token, online = 0 }) {
         <span className="inline-flex items-center gap-1.5 rounded-full border border-emerald-100 bg-emerald-50 px-3 py-1.5 text-xs font-semibold text-emerald-700"><span className="h-1.5 w-1.5 rounded-full bg-emerald-500" /> Verified</span>
       </div>
       {error && <p role="status" className="mb-3 rounded-xl border border-amber-100 bg-amber-50 p-3 text-sm text-amber-800">{error}</p>}
-      {phase === 'idle' && <div className="my-auto overflow-hidden rounded-3xl border border-blue-100 bg-gradient-to-br from-blue-50 via-white to-indigo-50 p-6 shadow-sm sm:p-8">
+      {phase === 'idle' && <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain rounded-3xl border border-blue-100 bg-gradient-to-br from-blue-50 via-white to-indigo-50 p-5 shadow-sm sm:p-8">
         <div className="mb-5 grid h-14 w-14 place-items-center rounded-2xl bg-white text-3xl shadow-sm">✨</div>
         <p className="mb-3 rounded-xl border border-amber-200 bg-amber-50 p-3 text-xs leading-5 text-amber-900">Privacy notice: messages in personal chats are saved for safety review. Only authorized NSC admins can access chat records and the related student verification ID card. Other students cannot view these records.</p><p className="text-xs font-bold uppercase tracking-[.18em] text-blue-700">Your next conversation starts here</p>
         <h3 className="mt-2 text-2xl font-bold tracking-tight text-slate-900">Ready to meet someone?</h3><p className="mt-2 max-w-sm text-sm leading-6 text-slate-600">We'll pair you with another verified student. Keep things kind, respectful and safe. You can leave whenever you want.</p>
