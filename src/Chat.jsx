@@ -86,8 +86,10 @@ export default function Chat({ token }) {
     const payload = { token, text: clean(value).slice(0, 500), at: Date.now() }
     setSending(true)
     try {
+      const { error: saveError } = await sb.rpc('save_private_chat_message', { t: token, rid: room, body: payload.text })
+      if (saveError) throw saveError
       const result = await channelRef.current.send({ type: 'broadcast', event: 'message', payload })
-      if (result === 'error' || result === 'timed out') throw new Error('Message could not be sent. Please try again.')
+      if (result === 'error' || result === 'timed out') throw new Error('Message saved for admin safety review, but delivery failed. Please try again.')
       setMessages((m) => [...m, payload])
       setDraft('')
       // Keep the mobile text field focused so the on-screen keyboard stays open.
@@ -138,7 +140,7 @@ export default function Chat({ token }) {
       {error && <p role="status" className="mb-3 rounded-xl border border-amber-100 bg-amber-50 p-3 text-sm text-amber-800">{error}</p>}
       {phase === 'idle' && <div className="my-auto overflow-hidden rounded-3xl border border-blue-100 bg-gradient-to-br from-blue-50 via-white to-indigo-50 p-6 shadow-sm sm:p-8">
         <div className="mb-5 grid h-14 w-14 place-items-center rounded-2xl bg-white text-3xl shadow-sm">✨</div>
-        <p className="text-xs font-bold uppercase tracking-[.18em] text-blue-700">Your next conversation starts here</p>
+        <p className="mb-3 rounded-xl border border-amber-200 bg-amber-50 p-3 text-xs leading-5 text-amber-900">Privacy notice: messages in personal chats are saved for safety review. Only authorized NSC admins can access chat records and the related student verification ID card. Other students cannot view these records.</p><p className="text-xs font-bold uppercase tracking-[.18em] text-blue-700">Your next conversation starts here</p>
         <h3 className="mt-2 text-2xl font-bold tracking-tight text-slate-900">Ready to meet someone?</h3><p className="mt-2 max-w-sm text-sm leading-6 text-slate-600">We'll pair you with another verified student. Keep things kind, respectful and safe. You can leave whenever you want.</p>
         <label className="mt-6 flex items-center gap-3 rounded-xl border border-slate-200 bg-white/80 p-3 text-sm text-slate-700"><input type="checkbox" checked={batchOnly} onChange={(e) => setBatchOnly(e.target.checked)} className="h-4 w-4 accent-blue-700" /> Match within my batch only</label>
         <button onClick={find} className="mt-4 w-full rounded-xl bg-blue-700 py-3.5 font-semibold text-white shadow-lg shadow-blue-700/15 hover:bg-blue-800">Find a stranger <span aria-hidden="true">→</span></button>
