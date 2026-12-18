@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useState } from 'react'
 import { sb } from './lib'
+import { createWorker } from 'tesseract.js'
 
 const initials = (name = 'Student') => name.trim().split(/\s+/).slice(0, 2).map(x => x[0]).join('').toUpperCase()
 const timeAgo = (value) => {
@@ -104,7 +105,30 @@ export default function SocialHome({ onLegacyChat }) {
       const path = `${session.user.id}/${Date.now()}-${safeName}`
       const { error: uploadError } = await sb.storage.from('social-id-cards').upload(path, idCardFile, { upsert: false })
       if (uploadError) throw uploadError
-      const { error: updateError } = await sb.from('social_profiles').update({ student_id_card_path: path }).eq('user_id', session.user.id)
+      let ocrText = ''
+      let ocrConfidence = null
+      let ocrStatus = 'needs_manual_review'
+      if (idCardFile.type.startsWith('image/')) {
+        try {
+          const worker = await createWorker('eng')
+          try {
+            const result = await worker.recognize(idCardFile)
+            ocrText = (result.data.text || '').trim().slice(0, 12000)
+            ocrConfidence = Number.isFinite(result.data.confidence) ? Math.round(result.data.confidence * 100) / 100 : null
+            ocrStatus = ocrText.length >= 8 ? 'completed' : 'needs_manual_review'
+          } finally { await worker.terminate() }
+        } catch (ocrError) {
+          ocrStatus = 'failed'
+          console.warn('OCR could not process this card; it remains for manual review.', ocrError)
+        }
+      }
+      const { error: updateError } = await sb.from('social_profiles').update({
+        student_id_card_path: path,
+        ocr_text: ocrText || null,
+        ocr_confidence: ocrConfidence,
+        ocr_status: ocrStatus,
+        ocr_completed_at: ocrText ? new Date().toISOString() : null
+      }).eq('user_id', session.user.id)
       if (updateError) throw updateError
       setIdCardFile(null)
       await loadProfile(session.user)
@@ -175,7 +199,7 @@ export default function SocialHome({ onLegacyChat }) {
 
   if (profile.verification_status !== 'verified') return (
     <main className="min-h-screen bg-[#f5f7fb] p-4 grid place-items-center"><div className="w-full max-w-lg rounded-3xl bg-white p-8 text-center shadow-xl">
-      <div className="mx-auto grid h-16 w-16 place-items-center rounded-2xl bg-amber-50 text-3xl">⌛</div><h1 className="mt-5 text-2xl font-bold text-slate-900">Profile awaiting verification</h1><p className="mt-3 text-slate-600">Your account is created, but a college admin must verify your student status before you can post, like or comment.</p><p className="mt-3 text-sm text-slate-400">Signed in as {profile.full_name} · @{profile.username}</p><form onSubmit={submitStudentCard} className="mt-6 rounded-2xl border border-slate-200 p-4 text-left"><label className="block text-sm font-semibold text-slate-800">Student ID card verification</label><p className="mt-1 text-xs leading-5 text-slate-500">Upload a clear student ID card photo or PDF. It stays private and is visible only to you and authorized admins.</p><input type="file" accept="image/jpeg,image/png,image/webp,application/pdf" onChange={e=>setIdCardFile(e.target.files?.[0] || null)} className="mt-3 block w-full text-sm"/><button disabled={busy || !idCardFile} className="mt-3 w-full rounded-xl bg-blue-700 p-3 text-sm font-semibold text-white disabled:opacity-50">{busy ? 'Uploading…' : profile.student_id_card_path ? 'Replace student ID card' : 'Submit student ID card'}</button>{profile.student_id_card_path && <p className="mt-2 text-xs text-emerald-700">✓ ID card submitted for admin review.</p>}</form>{error && <p className="mt-3 text-sm text-rose-600">{error}</p>}<button onClick={() => sb.auth.signOut()} className="mt-4 rounded-xl border px-5 py-3 text-sm font-semibold">Sign out</button></div></main>
+      <div className="mx-auto grid h-16 w-16 place-items-center rounded-2xl bg-amber-50 text-3xl">⌛</div><h1 className="mt-5 text-2xl font-bold text-slate-900">Profile awaiting verification</h1><p className="mt-3 text-slate-600">Your account is created, but a college admin must verify your student status before you can post, like or comment.</p><p className="mt-3 text-sm text-slate-400">Signed in as {profile.full_name} · @{profile.username}</p><form onSubmit={submitStudentCard} className="mt-6 rounded-2xl border border-slate-200 p-4 text-left"><label className="block text-sm font-semibold text-slate-800">Student ID card verification</label><p className="mt-1 text-xs leading-5 text-slate-500">Upload a clear student ID card photo or PDF. It stays private and is visible only to you and authorized admins.</p><input type="file" accept="image/jpeg,image/png,image/webp,application/pdf" onChange={e=>setIdCardFile(e.target.files?.[0] || null)} className="mt-3 block w-full text-sm"/><button disabled={busy || !idCardFile} className="mt-3 w-full rounded-xl bg-blue-700 p-3 text-sm font-semibold text-white disabled:opacity-50">{busy ? 'Uploading…' : profile.student_id_card_path ? 'Replace student ID card' : 'Submit student ID card'}</button>{profile.student_id_card_path && <p className="mt-2 text-xs text-emerald-700">✓ ID card submitted. {profile.ocr_status === 'completed' ? 'Text extracted — awaiting admin approval.' : 'Manual admin review required.'}</p>}</form>{error && <p className="mt-3 text-sm text-rose-600">{error}</p>}<button onClick={() => sb.auth.signOut()} className="mt-4 rounded-xl border px-5 py-3 text-sm font-semibold">Sign out</button></div></main>
   )
 
   return (
