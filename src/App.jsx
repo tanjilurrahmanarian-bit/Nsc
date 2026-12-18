@@ -1,0 +1,69 @@
+import { useCallback, useEffect, useState } from 'react'
+import { sb, getToken } from './lib'
+import Verify from './Verify'
+import Chat from './Chat'
+import Admin from './Admin'
+
+export default function App() {
+  return window.location.pathname.replace(/\/+$/, '') === '/admin' ? <Admin /> : <Main />
+}
+
+function Main() {
+  const [token] = useState(getToken)
+  const [status, setStatus] = useState('loading')
+  const [online, setOnline] = useState(0)
+  const [statusError, setStatusError] = useState('')
+  const refresh = useCallback(async () => {
+    const { data, error } = await sb.rpc('get_status', { t: token })
+    if (error) { setStatusError(error.message); setStatus('error'); return }
+    setStatusError('')
+    setStatus(data || 'none')
+  }, [token])
+
+  useEffect(() => {
+    refresh()
+    const channel = sb.channel('lobby', { config: { presence: { key: token } } })
+      .on('presence', { event: 'sync' }, () => setOnline(Object.keys(channel.presenceState()).length))
+      .subscribe(async (state) => {
+        if (state === 'SUBSCRIBED') await channel.track({ online_at: new Date().toISOString() })
+      })
+    const poll = setInterval(refresh, 5000)
+    return () => { clearInterval(poll); sb.removeChannel(channel) }
+  }, [refresh, token])
+
+  const done = () => { setStatus('pending'); refresh() }
+
+  return (
+    <main className="min-h-screen bg-[#f4f7fc] px-4 py-8 text-slate-900 sm:py-12">
+      <div className="mx-auto flex min-h-[80vh] max-w-5xl flex-col overflow-hidden rounded-[2rem] border border-white bg-white shadow-[0_24px_80px_-30px_rgba(23,54,100,.22)] md:flex-row">
+        <section className="relative flex flex-col justify-between overflow-hidden bg-gradient-to-br from-[#10264d] via-[#173d76] to-[#2563a8] p-7 text-white md:w-[42%] md:p-10">
+          <div className="pointer-events-none absolute -right-24 -top-24 h-72 w-72 rounded-full border border-white/10" />
+          <div className="pointer-events-none absolute -bottom-32 -left-20 h-72 w-72 rounded-full border border-white/10" />
+          <div className="relative">
+            <div className="mb-12 flex items-center gap-3">
+              <div className="grid h-11 w-11 place-items-center rounded-2xl bg-white/15 text-lg font-bold ring-1 ring-white/20">N</div>
+              <div><p className="font-semibold tracking-wide">NSC STRANGERS</p><p className="text-xs text-blue-100/70">Narsingdi Science College</p></div>
+            </div>
+            <p className="mb-3 text-xs font-semibold uppercase tracking-[.24em] text-blue-200">Your campus. Your community.</p>
+            <h1 className="max-w-sm text-4xl font-semibold leading-[1.12] tracking-tight sm:text-5xl">Meet someone new, one chat at a time.</h1>
+            <p className="mt-5 max-w-sm text-sm leading-7 text-blue-100/80">A simple space for verified NSC students to connect, share thoughts and make campus friendships.</p>
+          </div>
+          <div className="relative mt-12 flex items-center justify-between border-t border-white/15 pt-5 text-xs text-blue-100/75">
+            <span>Student community, built for NSC</span>
+            <span className="rounded-full bg-white/10 px-3 py-1.5">{online} online</span>
+          </div>
+        </section>
+
+        <section className="flex min-h-[560px] flex-1 flex-col justify-center p-5 sm:p-9 md:p-12">
+          {status === 'loading' && <div className="m-auto text-center"><div className="mx-auto mb-4 h-8 w-8 animate-spin rounded-full border-2 border-blue-100 border-t-blue-600" /><p className="text-sm text-slate-500">Checking your student status…</p></div>}
+          {status === 'error' && <div className="m-auto max-w-sm text-center"><h2 className="text-xl font-semibold">Connection issue</h2><p className="mt-2 text-sm text-slate-500">{statusError}</p><button onClick={refresh} className="mt-5 rounded-xl bg-slate-900 px-5 py-3 text-sm font-medium text-white">Try again</button></div>}
+          {status === 'none' && <Verify token={token} onDone={done} />}
+          {status === 'rejected' && <Verify token={token} rejected onDone={done} />}
+          {status === 'pending' && <div className="m-auto max-w-sm text-center"><div className="mx-auto mb-5 grid h-16 w-16 place-items-center rounded-2xl bg-amber-50 text-2xl">⌛</div><h2 className="text-2xl font-semibold">Request under review</h2><p className="mt-3 text-sm leading-6 text-slate-500">Your student card has been submitted. Once an NSC admin approves it, you can start connecting with other students.</p><p className="mt-6 text-xs text-slate-400">This page updates automatically.</p></div>}
+          {status === 'approved' && <Chat token={token} />}
+        </section>
+      </div>
+      <p className="mx-auto mt-5 max-w-5xl text-center text-xs text-slate-400">Please be respectful. Never share passwords, private contact details or sensitive information with strangers.</p>
+    </main>
+  )
+}
