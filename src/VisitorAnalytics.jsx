@@ -44,7 +44,7 @@ export default function VisitorAnalytics() {
   const cards = [
     { label: 'Total visits', value: summary?.total_sessions, note: 'Recorded browser sessions', icon: '↗' },
     { label: 'Unique visitors', value: summary?.unique_visitors, note: 'Pseudonymous visitor IDs', icon: '◉' },
-    { label: "Today's visitors", value: summary?.today_visitors, note: 'Since local database day start', icon: '▦' },
+    { label: "Today's visitors", value: summary?.today_visitors, note: 'Since midnight (UTC)', icon: '▦' },
     { label: 'Live visitors', value: summary?.live_visitors, note: 'Seen in the last 2 minutes', icon: '●', live: true },
   ]
 
