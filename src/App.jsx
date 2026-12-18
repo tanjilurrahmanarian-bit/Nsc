@@ -5,6 +5,7 @@ import Chat from './Chat'
 import GroupChat from './GroupChat'
 import Admin from './Admin'
 import VisitorTracker from './VisitorTracker'
+import SocialHome from './SocialHome'
 
 export default function App() {
   const isAdmin = window.location.pathname === '/admin' || window.location.pathname === '/admin/'
@@ -35,6 +36,7 @@ function Main() {
   const [status, setStatus] = useState('loading')
   const [online, setOnline] = useState(0)
   const [chatMode, setChatMode] = useState('personal')
+  const [appMode, setAppMode] = useState('chat')
   const [statusError, setStatusError] = useState('')
   const refresh = useCallback(async () => {
     const { data, error } = await sb.rpc('get_status', { t: token })
@@ -83,7 +85,7 @@ function Main() {
           {status === 'none' && <Verify token={token} onDone={done} />}
           {status === 'rejected' && <Verify token={token} rejected onDone={done} />}
           {status === 'pending' && <div className="m-auto max-w-sm text-center"><div className="mx-auto mb-5 grid h-16 w-16 place-items-center rounded-2xl bg-amber-50 text-2xl">⌛</div><h2 className="text-2xl font-semibold">Request under review</h2><p className="mt-3 text-sm leading-6 text-slate-500">Your student card has been submitted. Once an NSC admin approves it, you can start connecting with other students.</p><p className="mt-6 text-xs text-slate-400">This page updates automatically.</p></div>}
-          {status === 'approved' && (chatMode === 'group' ? <GroupChat token={token} onBack={() => setChatMode('personal')} /> : <>
+          {status === 'approved' && (appMode === 'social' ? <SocialHome onLegacyChat={() => setAppMode('chat')} /> : (chatMode === 'group' ? <GroupChat token={token} onBack={() => setChatMode('personal')} /> : <>
 <header className="mb-3 flex shrink-0 items-center gap-3 rounded-2xl border border-white/10 bg-[#102019] px-3 py-2.5">
               <img src="/logo.svg" alt="Narsingdi Science College logo" className="h-12 w-12 shrink-0 object-contain" />
               <div className="min-w-0">
@@ -99,8 +101,9 @@ function Main() {
               <button onClick={() => setChatMode('personal')} className={`rounded-xl px-3 py-3 text-sm font-semibold transition ${chatMode === 'personal' ? 'bg-[#e4f0e9] text-[#102019] shadow-sm' : 'text-[#9bb2a5]'}`}>💬 Personal Chat</button>
               <button onClick={() => setChatMode('group')} className={`rounded-xl px-3 py-3 text-sm font-semibold transition ${chatMode === 'group' ? 'bg-[#e4f0e9] text-[#102019] shadow-sm' : 'text-[#9bb2a5]'}`}>🌐 Anonymous Group</button>
             </div>
+            <div className="mb-2 flex justify-end"><button onClick={() => setAppMode('social')} className="rounded-xl bg-blue-600 px-4 py-2 text-xs font-semibold text-white">✨ Open NSC Social</button></div>
             <Chat token={token} online={online} />
-          </>)}
+          </>))}
         </section>
       </div>
       {status !== 'approved' && <p className="mx-auto mt-5 max-w-5xl text-center text-xs text-slate-400">Please be respectful. Never share passwords, private contact details or sensitive information with strangers.</p>}
