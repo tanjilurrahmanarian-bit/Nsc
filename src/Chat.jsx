@@ -3,6 +3,7 @@ import { sb, clean } from './lib'
 
 export default function Chat({ token, online = 0 }) {
   const [batchOnly, setBatchOnly] = useState(false)
+  const [pageOpen, setPageOpen] = useState(false)
   const [phase, setPhase] = useState('idle')
   const [room, setRoom] = useState(null)
   const [partner, setPartner] = useState(null)
@@ -28,6 +29,7 @@ export default function Chat({ token, online = 0 }) {
   }, [])
 
   const find = async () => {
+    setPageOpen(true)
     setError('')
     setPhase('searching')
     const qid = crypto.randomUUID()
@@ -129,16 +131,17 @@ export default function Chat({ token, online = 0 }) {
   }
 
   return (
-    <div className="relative flex h-full min-h-0 flex-1 flex-col overflow-hidden bg-[#07130f] text-[#e6f1eb] sm:rounded-[28px] sm:border sm:border-emerald-950">
-      <div className="mb-3 flex shrink-0 items-center justify-between gap-3 rounded-[22px] border border-white/5 bg-[#102019] px-4 py-3 shadow-lg">
-        <div className="flex items-center gap-3">
+    <div className={pageOpen ? "fixed inset-0 z-50 flex h-[100dvh] min-h-0 w-screen max-w-none flex-col overflow-hidden bg-[#07130f] text-[#e6f1eb]" : "relative flex h-full min-h-0 flex-1 flex-col overflow-hidden bg-[#07130f] text-[#e6f1eb] sm:rounded-[28px] sm:border sm:border-emerald-950"}>
+      <div className={pageOpen ? "flex shrink-0 items-center justify-between gap-2 border-b border-white/10 bg-[#102019] px-3 py-2.5 shadow-lg" : "mb-3 flex shrink-0 items-center justify-between gap-3 rounded-[22px] border border-white/5 bg-[#102019] px-4 py-3 shadow-lg"}>
+        <div className="flex min-w-0 items-center gap-2">
+          {pageOpen && <button type="button" onClick={async () => { await leave(); setPageOpen(false) }} aria-label="Back to NSC Strangers" className="grid h-10 w-9 shrink-0 place-items-center rounded-xl text-2xl text-[#d6e8dc] hover:bg-white/10">‹</button>}
           <div className="grid h-12 w-12 place-items-center rounded-full bg-gradient-to-br from-emerald-400 to-rose-400 text-2xl text-white">✦</div>
           <div><h2 className="text-base font-bold tracking-tight text-[#eef8f1] sm:text-lg">Chatting with a stranger</h2><div className="mt-1 flex flex-wrap items-center gap-2 text-xs text-[#9bb2a5]"><span className="flex items-center gap-1.5"><span className="h-2 w-2 rounded-full bg-emerald-400" /> Connected · NSC verified</span><span className="rounded-full border border-emerald-900/70 bg-emerald-950/60 px-2 py-1 text-[11px] font-semibold text-emerald-300">{online} active now</span></div></div>
         </div>
         <span className="inline-flex items-center gap-1.5 rounded-full border border-emerald-100 bg-emerald-50 px-3 py-1.5 text-xs font-semibold text-emerald-700"><span className="h-1.5 w-1.5 rounded-full bg-emerald-500" /> Verified</span>
       </div>
       {error && <p role="status" className="mb-3 rounded-xl border border-amber-100 bg-amber-50 p-3 text-sm text-amber-800">{error}</p>}
-      {phase === 'idle' && <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain rounded-3xl border border-blue-100 bg-gradient-to-br from-blue-50 via-white to-indigo-50 p-4 shadow-sm sm:p-8">
+      {phase === 'idle' && <div className={pageOpen ? "min-h-0 flex-1 overflow-y-auto overscroll-contain bg-gradient-to-br from-blue-50 via-white to-indigo-50 p-4 sm:p-8" : "min-h-0 flex-1 overflow-y-auto overscroll-contain rounded-3xl border border-blue-100 bg-gradient-to-br from-blue-50 via-white to-indigo-50 p-4 shadow-sm sm:p-8"}>
         <div className="mb-3 grid h-12 w-12 place-items-center rounded-2xl bg-white text-2xl shadow-sm sm:mb-5 sm:h-14 sm:w-14 sm:text-3xl">✨</div>
         <p className="mb-3 rounded-xl border border-amber-200 bg-amber-50 p-2.5 text-[11px] leading-4 text-amber-900 sm:p-3 sm:text-xs sm:leading-5">Privacy notice: messages in personal chats are saved for safety review. Only authorized NSC admins can access chat records and the related student verification ID card. Other students cannot view these records.</p><p className="text-[10px] font-bold uppercase tracking-[.14em] text-blue-700 sm:text-xs sm:tracking-[.18em]">Your next conversation starts here</p>
         <h3 className="mt-1 text-xl font-bold tracking-tight text-slate-900 sm:mt-2 sm:text-2xl">Ready to meet someone?</h3><p className="mt-1 max-w-sm text-xs leading-5 text-slate-600 sm:mt-2 sm:text-sm sm:leading-6">We'll pair you with another verified student. Keep things kind, respectful and safe. You can leave whenever you want.</p>
