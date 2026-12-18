@@ -63,6 +63,14 @@ function Main() {
           {status === 'rejected' && <Verify token={token} rejected onDone={done} />}
           {status === 'pending' && <div className="m-auto max-w-sm text-center"><div className="mx-auto mb-5 grid h-16 w-16 place-items-center rounded-2xl bg-amber-50 text-2xl">⌛</div><h2 className="text-2xl font-semibold">Request under review</h2><p className="mt-3 text-sm leading-6 text-slate-500">Your student card has been submitted. Once an NSC admin approves it, you can start connecting with other students.</p><p className="mt-6 text-xs text-slate-400">This page updates automatically.</p></div>}
           {status === 'approved' && <>
+            <header className="mb-3 flex shrink-0 items-center gap-3 rounded-2xl border border-white/10 bg-[#102019] px-3 py-2.5">
+              <img src="/logo.svg" alt="Narsingdi Science College logo" className="h-12 w-12 shrink-0 object-contain" />
+              <div className="min-w-0">
+                <p className="truncate text-sm font-bold tracking-wide text-[#e6f1eb]">NSC STRANGERS</p>
+                <p className="truncate text-xs text-[#9bb2a5]">Narsingdi Science College</p>
+              </div>
+              <span className="ml-auto shrink-0 rounded-full bg-white/10 px-2.5 py-1 text-[11px] text-[#b9d0c3]">NSC</span>
+            </header>
             <div className="mb-3 grid shrink-0 grid-cols-2 gap-2 rounded-2xl border border-white/5 bg-[#102019] p-1.5">
               <button onClick={() => setChatMode('personal')} className={`rounded-xl px-3 py-3 text-sm font-semibold transition ${chatMode === 'personal' ? 'bg-[#e4f0e9] text-[#102019] shadow-sm' : 'text-[#9bb2a5]'}`}>💬 Personal Chat</button>
               <button onClick={() => setChatMode('group')} className={`rounded-xl px-3 py-3 text-sm font-semibold transition ${chatMode === 'group' ? 'bg-[#e4f0e9] text-[#102019] shadow-sm' : 'text-[#9bb2a5]'}`}>🌐 Anonymous Group</button>
