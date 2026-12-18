@@ -246,3 +246,25 @@ revoke all on function public.save_private_chat_message(text,uuid,text) from pub
 grant execute on function public.save_private_chat_message(text,uuid,text) to anon, authenticated;
 revoke all on function public.admin_get_chat_logs() from public, anon;
 grant execute on function public.admin_get_chat_logs() to authenticated;
+
+
+-- Current admin logs RPC definition (latest messages, identity details remain private).
+create or replace function public.admin_get_chat_logs()
+returns table(chat_type text, room_id uuid, message_id uuid, device_token text, author_label text, content text, created_at timestamptz, batch text, image_path text)
+language plpgsql security definer set search_path = ''
+as $$
+begin
+  if not coalesce(public.is_nsc_admin(),false) then raise exception 'Admin access required'; end if;
+  return query
+    select 'Personal'::text, p.room_id, p.id, p.device_token,
+      ('Anonymous #' || upper(right(regexp_replace(p.device_token,'[^a-zA-Z0-9]','','g'),4)))::text,
+      p.content, p.created_at, v.batch, v.image_path
+    from public.private_chat_messages p left join public.verifications v on v.device_token=p.device_token
+    union all
+    select 'Group'::text, null::uuid, g.id, g.device_token, g.author_label, g.content, g.created_at, v.batch, v.image_path
+    from public.group_messages g left join public.verifications v on v.device_token=g.device_token
+    order by created_at desc;
+end;
+$$;
+revoke all on function public.admin_get_chat_logs() from public, anon;
+grant execute on function public.admin_get_chat_logs() to authenticated;
