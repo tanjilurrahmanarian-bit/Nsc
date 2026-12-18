@@ -8,7 +8,7 @@ export const config = {
   maxDuration: 60,
 }
 
-const MAX_BYTES = 4 * 1024 * 1024
+const MAX_BYTES = 1024 * 1024
 const allowed = new Set(['image/jpeg', 'image/png', 'image/webp'])
 
 function parseForm(req) {
@@ -45,7 +45,7 @@ function parseForm(req) {
     })
     parser.on('error', () => reject(new Error('Could not read the uploaded form.')))
     parser.on('close', () => {
-      if (tooLarge) return reject(new Error('Image must be 4 MB or smaller.'))
+      if (tooLarge) return reject(new Error('Compressed image must be 1 MB or smaller.'))
       if (!fileBuffer) return reject(new Error('Choose a JPG, PNG, or WebP ID-card image.'))
       resolve({ fields, fileBuffer, mimeType })
     })
@@ -104,7 +104,7 @@ export default async function handler(req, res) {
     return res.status(400).json({ error: 'The selected file is not a valid supported image.' })
   }
 
-  const extension = mimeType === 'image/png' ? 'png' : mimeType === 'image/webp' ? 'webp' : 'jpg'
+  const extension = 'jpg'
   const path = `${randomUUID()}.${extension}`
   const supabase = createClient(supabaseUrl, anonKey, {
     auth: { persistSession: false, autoRefreshToken: false },
@@ -114,16 +114,37 @@ export default async function handler(req, res) {
   let scanMatched = false
   let confidence = 0
   try {
-    worker = await createWorker('eng', 1, {
-      langPath: 'https://tessdata.projectnaptha.com/4.0.0_best',
-      // Node.js loads the core from the installed package; vercel.json includes its WASM assets.
-      logger: () => {},
-    })
-    const { data } = await worker.recognize(fileBuffer)
-    const text = normalize(data.text)
-    confidence = Number(data.confidence) || 0
-    scanMatched = text.includes(normalize('Narsingdi Science College')) &&
-      text.includes('3031') && text.includes('134201') && confidence >= 55
+    if (process.env.OCR_SPACE_API_KEY) {
+      const ocrForm = new FormData()
+      ocrForm.append('apikey', process.env.OCR_SPACE_API_KEY)
+      ocrForm.append('language', 'eng')
+      ocrForm.append('OCREngine', '2')
+      ocrForm.append('isOverlayRequired', 'false')
+      ocrForm.append('file', new Blob([fileBuffer], { type: 'image/jpeg' }), 'id-card.jpg')
+      const ocrResponse = await fetch('https://api.ocr.space/parse/image', {
+        method: 'POST',
+        body: ocrForm,
+        signal: AbortSignal.timeout(25000),
+      })
+      if (!ocrResponse.ok) throw new Error('OCR provider request failed.')
+      const ocrResult = await ocrResponse.json()
+      if (ocrResult.IsErroredOnProcessing) throw new Error('OCR provider could not process the image.')
+      const recognizedText = (ocrResult.ParsedResults || []).map((item) => item.ParsedText || '').join(' ')
+      const text = normalize(recognizedText)
+      scanMatched = text.includes(normalize('Narsingdi Science College')) &&
+        text.includes('3031') && text.includes('134201')
+    } else {
+      worker = await createWorker('eng', 1, {
+        langPath: 'https://tessdata.projectnaptha.com/4.0.0_best',
+        // Node.js loads the core from the installed package; vercel.json includes its WASM assets.
+        logger: () => {},
+      })
+      const { data } = await worker.recognize(fileBuffer)
+      const text = normalize(data.text)
+      confidence = Number(data.confidence) || 0
+      scanMatched = text.includes(normalize('Narsingdi Science College')) &&
+        text.includes('3031') && text.includes('134201') && confidence >= 55
+    }
   } catch (error) {
     console.error('Server OCR failed:', error?.message || 'unknown error')
   } finally {
