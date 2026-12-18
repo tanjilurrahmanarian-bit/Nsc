@@ -10,6 +10,8 @@ export default function Admin() {
   const [loading, setLoading] = useState(false)
   const [error, setError] = useState('')
   const [tab, setTab] = useState('requests')
+  const [preview, setPreview] = useState(null)
+  const [previewBusy, setPreviewBusy] = useState(false)
 
   const load = useCallback(async () => {
     if (!session) return
@@ -50,14 +52,24 @@ export default function Admin() {
       const { error: deleteError } = await sb.storage.from('id-cards').remove([item.image_path])
       if (deleteError) setError(`Status updated, but ID image deletion failed: ${deleteError.message}`)
     }
+    setPreview(null)
     try { await notify(item.device_token) } catch (e) { setError(`Decision saved, but notification failed: ${e.message}`) }
     load()
   }
 
-  const imageUrl = async (path) => {
-    const { data, error: imageError } = await sb.storage.from('id-cards').createSignedUrl(path, 90)
-    if (imageError) { setError(imageError.message); return }
-    window.open(data.signedUrl, '_blank', 'noopener,noreferrer')
+  const showCard = async (item) => {
+    if (!item.image_path) { setError('No ID card image is attached to this request.'); return }
+    setError('')
+    setPreviewBusy(true)
+    setPreview({ item, url: null })
+    const { data, error: imageError } = await sb.storage.from('id-cards').createSignedUrl(item.image_path, 120)
+    if (imageError) {
+      setPreview(null)
+      setError(`Could not load the private ID image: ${imageError.message}`)
+    } else {
+      setPreview({ item, url: data.signedUrl })
+    }
+    setPreviewBusy(false)
   }
 
   if (!session) return <main className="grid min-h-screen place-items-center bg-slate-100 p-4"><form onSubmit={login} className="w-full max-w-sm rounded-3xl bg-white p-7 shadow-xl"><div className="mb-6"><p className="text-xs font-semibold uppercase tracking-[.2em] text-blue-700">NSC Strangers</p><h1 className="mt-2 text-2xl font-semibold">Admin sign in</h1><p className="mt-1 text-sm text-slate-500">Authorized administrators only.</p></div><label className="mb-1 block text-sm font-medium">Email</label><input type="email" required value={email} onChange={(e) => setEmail(e.target.value)} className="mb-4 w-full rounded-xl border p-3 text-sm" /><label className="mb-1 block text-sm font-medium">Password</label><input type="password" required value={password} onChange={(e) => setPassword(e.target.value)} className="w-full rounded-xl border p-3 text-sm" />{error && <p className="mt-3 text-sm text-red-600">{error}</p>}<button className="mt-5 w-full rounded-xl bg-slate-900 py-3 text-sm font-medium text-white">Sign in</button><a href="/" className="mt-4 block text-center text-sm text-slate-500 underline">Back to website</a></form></main>
@@ -66,7 +78,9 @@ export default function Admin() {
     <nav className="mt-7 flex gap-2"><button onClick={() => setTab('requests')} className={`rounded-xl px-4 py-2 text-sm ${tab === 'requests' ? 'bg-blue-700 text-white' : 'bg-white'}`}>Student requests ({items.filter(x => x.status === 'pending').length})</button><button onClick={() => setTab('reports')} className={`rounded-xl px-4 py-2 text-sm ${tab === 'reports' ? 'bg-blue-700 text-white' : 'bg-white'}`}>Reports ({reports.length})</button><button onClick={load} className="ml-auto rounded-xl border bg-white px-4 py-2 text-sm">Refresh</button></nav>
     {error && <p role="alert" className="mt-4 rounded-xl bg-red-50 p-3 text-sm text-red-700">{error}</p>}
     {loading && <p className="py-8 text-center text-sm text-slate-500">Loading…</p>}
-    {tab === 'requests' && <section className="mt-4 space-y-3">{items.map((item) => <article key={item.id} className="rounded-2xl border border-slate-200 bg-white p-5"><div className="flex flex-wrap items-center justify-between gap-2"><div><p className="font-medium">{item.batch}</p><p className="text-xs text-slate-400">{new Date(item.created_at).toLocaleString()}</p></div><span className={`rounded-full px-3 py-1 text-xs ${item.status === 'approved' ? 'bg-emerald-50 text-emerald-700' : item.status === 'rejected' ? 'bg-red-50 text-red-700' : 'bg-amber-50 text-amber-700'}`}>{item.status}</span></div><div className="mt-3 flex flex-wrap gap-2">{item.image_path && <button onClick={() => imageUrl(item.image_path)} className="rounded-lg border px-3 py-2 text-sm">View ID card</button>}{item.status === 'pending' && <><button onClick={() => decide(item, 'approved')} className="rounded-lg bg-emerald-600 px-4 py-2 text-sm text-white">Approve</button><button onClick={() => decide(item, 'rejected')} className="rounded-lg bg-red-600 px-4 py-2 text-sm text-white">Reject</button></>}</div></article>)}{!items.length && !loading && <p className="rounded-2xl bg-white p-8 text-center text-sm text-slate-500">No student requests yet.</p>}</section>}
+    {tab === 'requests' && <section className="mt-4 space-y-3">{items.map((item) => <article key={item.id} className="rounded-2xl border border-slate-200 bg-white p-5"><div className="flex flex-wrap items-center justify-between gap-2"><div><p className="font-medium">{item.batch}</p><p className="text-xs text-slate-400">{new Date(item.created_at).toLocaleString()}</p></div><span className={`rounded-full px-3 py-1 text-xs ${item.status === 'approved' ? 'bg-emerald-50 text-emerald-700' : item.status === 'rejected' ? 'bg-red-50 text-red-700' : 'bg-amber-50 text-amber-700'}`}>{item.status}</span></div><div className="mt-3 flex flex-wrap gap-2">{item.image_path && <button onClick={() => showCard(item)} className="rounded-lg border px-3 py-2 text-sm">View ID card</button>}{item.status === 'pending' && <><button onClick={() => decide(item, 'approved')} className="rounded-lg bg-emerald-600 px-4 py-2 text-sm text-white">Approve</button><button onClick={() => decide(item, 'rejected')} className="rounded-lg bg-red-600 px-4 py-2 text-sm text-white">Reject</button></>}</div></article>)}{!items.length && !loading && <p className="rounded-2xl bg-white p-8 text-center text-sm text-slate-500">No student requests yet.</p>}</section>}
     {tab === 'reports' && <section className="mt-4 space-y-3">{reports.map((report) => <article key={report.id} className="rounded-2xl border bg-white p-5"><div className="flex justify-between gap-3"><p className="font-medium">{report.reason}</p><p className="text-xs text-slate-400">{new Date(report.created_at).toLocaleString()}</p></div><div className="mt-3 space-y-2">{(report.last_messages || []).map((m, i) => <p key={i} className="rounded-lg bg-slate-50 p-2 text-sm text-slate-600">{m.text}</p>)}</div></article>)}{!reports.length && !loading && <p className="rounded-2xl bg-white p-8 text-center text-sm text-slate-500">No reports submitted.</p>}</section>}
-  </div></main>
+  </div>
+  {preview && <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/80 p-4" role="dialog" aria-modal="true" aria-label="Student ID card preview" onClick={() => setPreview(null)}><div className="w-full max-w-3xl rounded-2xl bg-white p-4 shadow-2xl" onClick={(e) => e.stopPropagation()}><div className="mb-3 flex items-center justify-between gap-3"><div><h2 className="font-semibold">Student ID card</h2><p className="text-xs text-slate-500">{preview.item.batch} · Private admin preview</p></div><button onClick={() => setPreview(null)} className="rounded-lg border px-3 py-2 text-sm">Close</button></div>{previewBusy || !preview.url ? <div className="grid min-h-64 place-items-center text-sm text-slate-500">Loading secure image…</div> : <img src={preview.url} alt="Submitted student ID card" className="mx-auto max-h-[75vh] w-auto max-w-full rounded-lg object-contain" />}</div></div>}
+  </main>
 }
