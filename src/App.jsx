@@ -7,7 +7,8 @@ import Admin from './Admin'
 import VisitorTracker from './VisitorTracker'
 
 export default function App() {
-  return <><VisitorTracker />{window.location.pathname.replace(/\\/+$/, '') === '/admin' ? <Admin /> : <Main />}</>
+  const isAdmin = window.location.pathname === '/admin' || window.location.pathname === '/admin/'
+  return <><VisitorTracker />{isAdmin ? <Admin /> : <Main />}</>
 }
 
 function Main() {
