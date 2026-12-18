@@ -9,6 +9,7 @@ const decodeVapidKey = (value) => {
 };
 const asMessage = (row) => ({
   id: row.id,
+  isMine: false,
   author: row.author_label,
   text: row.content,
   replyTo: row.reply_to,
@@ -33,6 +34,7 @@ export default function GroupChat({ token }) {
   const bottomRef = useRef(null)
   const inputRef = useRef(null)
   const seen = useRef(new Set())
+  const mine = useRef(new Set())
 
   useEffect(() => {
     const supported = typeof window !== "undefined" && "serviceWorker" in navigator && "PushManager" in window && "Notification" in window && window.isSecureContext;
@@ -132,7 +134,8 @@ export default function GroupChat({ token }) {
       if (sendError) throw sendError
       const row = Array.isArray(data) ? data[0] : data
       if (row) {
-        addMessage(row)
+        mine.current.add(row.id)
+        addMessage({ ...row, isMine: true })
         void sb.functions.invoke("group-push-notify", { body: { t: token, message_id: row.id } })
           .then(({ error: pushError }) => { if (pushError) console.warn("Group push notification failed", pushError) })
         const channel = channelRef.current
@@ -163,7 +166,7 @@ export default function GroupChat({ token }) {
   }
 
   return (
-    <div className="relative flex h-full min-h-0 flex-1 flex-col overflow-hidden bg-[#07130f] text-[#e6f1eb] sm:h-[calc(100dvh-3rem)] sm:rounded-[28px] sm:border sm:border-emerald-950">
+    <div className="relative flex h-full min-h-0 flex-1 flex-col overflow-hidden bg-[#07130f] text-[#e6f1eb] sm:rounded-[28px] sm:border sm:border-emerald-950">
       <header className="mb-2 flex shrink-0 items-center justify-between gap-2 rounded-[20px] border border-white/5 bg-[#102019] px-3 py-2.5 shadow-lg">
         <div className="flex items-center gap-3">
           <div className="grid h-10 w-10 place-items-center rounded-full bg-gradient-to-br from-emerald-400 to-cyan-500 text-2xl text-white">🌐</div>
@@ -180,7 +183,7 @@ export default function GroupChat({ token }) {
       {error && <p role="status" className="mb-3 rounded-xl border border-amber-100 bg-amber-50 p-3 text-sm text-amber-800">{error}</p>}
       <div className="min-h-0 flex-1 space-y-2 overflow-y-auto overscroll-contain rounded-2xl border border-white/[0.04] bg-[radial-gradient(#183126_1px,transparent_1px)] [background-size:28px_28px] p-2 sm:p-3" aria-live="polite">
         {messages.length === 0 && <div className="grid min-h-48 place-items-center text-center"><div><div className="mb-2 text-3xl">👋</div><p className="text-sm font-semibold text-slate-700">Start the conversation</p><p className="mt-1 text-xs text-slate-400">Be respectful and keep personal details private.</p></div></div>}
-        {messages.map((m) => <article key={m.id} className="ml-0 max-w-[88%] rounded-2xl rounded-tl-md border border-emerald-300/10 bg-[#193329] px-3 py-2.5 shadow-sm sm:max-w-[78%]">
+        {messages.map((m) => <article key={m.id} className={`max-w-[88%] rounded-2xl border border-emerald-300/10 px-3 py-2.5 shadow-sm sm:max-w-[78%] ${mine.current.has(m.id) || m.isMine ? "ml-auto rounded-tr-md bg-[#176b53]" : "mr-auto rounded-tl-md bg-[#193329]"}`}>
           <div className="mb-1 flex items-center justify-between gap-2"><span className="text-xs font-bold text-emerald-300">{m.author}</span><time className="text-[10px] text-[#9bb2a5]">{new Date(m.at).toLocaleString([], { dateStyle: 'short', timeStyle: 'short' })}</time></div>
           {m.replyText && <div className="mb-2 rounded-lg border-l-2 border-emerald-400 bg-[#10251c] px-3 py-2 text-xs text-[#b5c9bc]"><b>{m.replyAuthor || 'Anonymous'}:</b> {m.replyText}</div>}
           <p className="whitespace-pre-wrap break-words text-sm leading-5 text-[#eff8f2]">{m.text}</p>
