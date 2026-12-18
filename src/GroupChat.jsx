@@ -138,7 +138,7 @@ export default function GroupChat({ token, onBack }) {
           .then(({ error: pushError }) => { if (pushError) console.warn("Group push notification failed", pushError) })
         const channel = channelRef.current
         if (channel) {
-          const result = await channel.send({ type: 'broadcast', event: 'new-message', payload: { message: row } })
+          const result = await channel.send({ type: 'broadcast', event: 'new-message', payload: { message: { ...row, is_mine: false } } })
           if (result === 'error' || result === 'timed out') setError('Message saved, but live delivery may be delayed. Refresh to sync.')
         }
       }
@@ -166,7 +166,8 @@ export default function GroupChat({ token, onBack }) {
   return (
     <div className="relative flex h-full min-h-0 w-full flex-1 flex-col overflow-hidden bg-[#07130f] text-[#e6f1eb]">
       <header className="flex shrink-0 items-center justify-between gap-2 border-b border-white/10 bg-[#102019] px-3 py-2.5 shadow-lg">
-        <div className="flex items-center gap-3">
+        <div className="flex min-w-0 items-center gap-2">
+          <button type="button" onClick={onBack} aria-label="Back to personal chat" className="grid h-10 w-9 shrink-0 place-items-center rounded-xl text-xl text-[#d6e8dc] hover:bg-white/10">‹</button>
           <div className="grid h-10 w-10 place-items-center rounded-full bg-gradient-to-br from-emerald-400 to-cyan-500 text-2xl text-white">🌐</div>
           <div><h2 className="text-base font-bold tracking-tight text-[#eef8f1] sm:text-lg">NSC Anonymous Group</h2><p className="mt-0.5 text-xs text-[#9bb2a5]">A shared space for verified students</p></div>
         </div>
