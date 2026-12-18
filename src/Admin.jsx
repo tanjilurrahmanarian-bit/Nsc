@@ -7,6 +7,7 @@ export default function Admin() {
   const [email, setEmail] = useState('')
   const [password, setPassword] = useState('')
   const [items, setItems] = useState([])
+  const [socialProfiles, setSocialProfiles] = useState([])
   const [reports, setReports] = useState([])
   const [groupReports, setGroupReports] = useState([])
   const [chatLogs, setChatLogs] = useState([])
@@ -21,15 +22,16 @@ export default function Admin() {
   const load = useCallback(async () => {
     if (!session) return
     setLoading(true); setError('')
-    const [{ data: v, error: ve }, { data: r, error: re }, { data: gr, error: gre }, { data: logs, error: le }, { data: reads, error: readError }] = await Promise.all([
+    const [{ data: v, error: ve }, { data: r, error: re }, { data: gr, error: gre }, { data: logs, error: le }, { data: reads, error: readError }, { data: profiles, error: profileError }] = await Promise.all([
       sb.from('verifications').select('*').order('created_at', { ascending: false }),
       sb.from('reports').select('*').order('created_at', { ascending: false }),
       sb.from('group_reports').select('*').order('created_at', { ascending: false }),
       sb.rpc('admin_get_chat_logs'),
       sb.rpc('admin_get_group_message_reads'),
+      sb.from('social_profiles').select('user_id,full_name,username,bio,college_id,batch,verification_status,created_at').order('created_at', { ascending: false }),
     ])
-    if (ve || re || gre || le || readError) setError(ve?.message || re?.message || gre?.message || le?.message || readError?.message)
-    setItems(v || []); setReports(r || []); setGroupReports(gr || []); setChatLogs(logs || []); setGroupReads(reads || []); setLoading(false)
+    if (ve || re || gre || le || readError || profileError) setError(ve?.message || re?.message || gre?.message || le?.message || readError?.message || profileError?.message)
+    setItems(v || []); setReports(r || []); setGroupReports(gr || []); setChatLogs(logs || []); setGroupReads(reads || []); setSocialProfiles(profiles || []); setLoading(false)
   }, [session])
 
   useEffect(() => {
@@ -61,6 +63,13 @@ export default function Admin() {
     load()
   }
 
+  const decideSocial = async (userId, decision) => {
+    setError('')
+    const { error: updateError } = await sb.from('social_profiles').update({ verification_status: decision }).eq('user_id', userId)
+    if (updateError) { setError(updateError.message); return }
+    await load()
+  }
+
   const showCard = async (item) => {
     if (!item.image_path) { setError('No ID card image is attached to this request.'); return }
     setError('')
@@ -79,10 +88,11 @@ export default function Admin() {
   if (!session) return <main className="grid min-h-screen place-items-center bg-slate-100 p-4"><form onSubmit={login} className="w-full max-w-sm rounded-3xl bg-white p-7 shadow-xl"><div className="mb-6"><p className="text-xs font-semibold uppercase tracking-[.2em] text-blue-700">NSC Strangers</p><h1 className="mt-2 text-2xl font-semibold">Admin sign in</h1><p className="mt-1 text-sm text-slate-500">Authorized administrators only.</p></div><label className="mb-1 block text-sm font-medium">Email</label><input type="email" required value={email} onChange={(e) => setEmail(e.target.value)} className="mb-4 w-full rounded-xl border p-3 text-sm" /><label className="mb-1 block text-sm font-medium">Password</label><input type="password" required value={password} onChange={(e) => setPassword(e.target.value)} className="w-full rounded-xl border p-3 text-sm" />{error && <p className="mt-3 text-sm text-red-600">{error}</p>}<button className="mt-5 w-full rounded-xl bg-slate-900 py-3 text-sm font-medium text-white">Sign in</button><a href="/" className="mt-4 block text-center text-sm text-slate-500 underline">Back to website</a></form></main>
 
   return <main className="min-h-screen bg-slate-50 p-4 sm:p-8"><div className="mx-auto max-w-5xl"><header className="flex flex-wrap items-center justify-between gap-3"><div><p className="text-xs font-semibold uppercase tracking-[.2em] text-blue-700">NSC Strangers</p><h1 className="mt-1 text-2xl font-semibold">Admin dashboard</h1><p className="text-sm text-slate-500">{session.user.email}</p></div><button onClick={() => sb.auth.signOut()} className="rounded-xl border bg-white px-4 py-2 text-sm">Sign out</button></header>
-    <nav className="mt-7 flex gap-2"><button onClick={() => setTab('requests')} className={`rounded-xl px-4 py-2 text-sm ${tab === 'requests' ? 'bg-blue-700 text-white' : 'bg-white'}`}>Student requests ({items.filter(x => x.status === 'pending').length})</button><button onClick={() => setTab('reports')} className={`rounded-xl px-4 py-2 text-sm ${tab === 'reports' ? 'bg-blue-700 text-white' : 'bg-white'}`}>Reports ({reports.length})</button><button onClick={() => setTab('groupReports')} className={`rounded-xl px-4 py-2 text-sm ${tab === 'groupReports' ? 'bg-blue-700 text-white' : 'bg-white'}`}>Group reports ({groupReports.length})</button><button onClick={() => setTab('chatLogs')} className={`rounded-xl px-4 py-2 text-sm ${tab === 'chatLogs' ? 'bg-blue-700 text-white' : 'bg-white'}`}>Chat logs ({chatLogs.length})</button><button onClick={() => setTab('visitors')} className={`rounded-xl px-4 py-2 text-sm ${tab === 'visitors' ? 'bg-blue-700 text-white' : 'bg-white'}`}>Visitors</button><button onClick={load} className="ml-auto rounded-xl border bg-white px-4 py-2 text-sm">Refresh</button></nav>
+    <nav className="mt-7 flex gap-2"><button onClick={() => setTab('requests')} className={`rounded-xl px-4 py-2 text-sm ${tab === 'requests' ? 'bg-blue-700 text-white' : 'bg-white'}`}>Student requests ({items.filter(x => x.status === 'pending').length})</button><button onClick={() => setTab('socialProfiles')} className={`rounded-xl px-4 py-2 text-sm ${tab === 'socialProfiles' ? 'bg-blue-700 text-white' : 'bg-white'}`}>Social verification ({socialProfiles.filter(x => x.verification_status === 'pending').length})</button><button onClick={() => setTab('reports')} className={`rounded-xl px-4 py-2 text-sm ${tab === 'reports' ? 'bg-blue-700 text-white' : 'bg-white'}`}>Reports ({reports.length})</button><button onClick={() => setTab('groupReports')} className={`rounded-xl px-4 py-2 text-sm ${tab === 'groupReports' ? 'bg-blue-700 text-white' : 'bg-white'}`}>Group reports ({groupReports.length})</button><button onClick={() => setTab('chatLogs')} className={`rounded-xl px-4 py-2 text-sm ${tab === 'chatLogs' ? 'bg-blue-700 text-white' : 'bg-white'}`}>Chat logs ({chatLogs.length})</button><button onClick={() => setTab('visitors')} className={`rounded-xl px-4 py-2 text-sm ${tab === 'visitors' ? 'bg-blue-700 text-white' : 'bg-white'}`}>Visitors</button><button onClick={load} className="ml-auto rounded-xl border bg-white px-4 py-2 text-sm">Refresh</button></nav>
     {error && <p role="alert" className="mt-4 rounded-xl bg-red-50 p-3 text-sm text-red-700">{error}</p>}
     {loading && <p className="py-8 text-center text-sm text-slate-500">Loading…</p>}
     {tab === 'visitors' && <VisitorAnalytics />}
+    {tab === 'socialProfiles' && <section className="mt-4 space-y-3">{socialProfiles.map((profile) => <article key={profile.user_id} className="rounded-2xl border border-slate-200 bg-white p-5"><div className="flex flex-wrap items-start justify-between gap-3"><div><p className="font-semibold text-slate-900">{profile.full_name} <span className="font-normal text-slate-400">@{profile.username}</span></p><p className="mt-1 text-xs text-slate-500">{profile.college_id || 'College not set'}{profile.batch ? ` · ${profile.batch}` : ''}</p><p className="mt-1 text-xs text-slate-400">Applied {new Date(profile.created_at).toLocaleString()}</p></div><span className={`rounded-full px-3 py-1 text-xs ${profile.verification_status === 'verified' ? 'bg-emerald-50 text-emerald-700' : profile.verification_status === 'rejected' ? 'bg-red-50 text-red-700' : 'bg-amber-50 text-amber-700'}`}>{profile.verification_status}</span></div>{profile.bio && <p className="mt-3 text-sm text-slate-600">{profile.bio}</p>}<div className="mt-4 flex flex-wrap gap-2">{profile.verification_status !== 'verified' && <button onClick={() => decideSocial(profile.user_id, 'verified')} className="rounded-lg bg-emerald-600 px-4 py-2 text-sm font-semibold text-white">Approve social account</button>}{profile.verification_status !== 'rejected' && <button onClick={() => decideSocial(profile.user_id, 'rejected')} className="rounded-lg bg-red-600 px-4 py-2 text-sm font-semibold text-white">Reject</button>}</div></article>)}{!socialProfiles.length && !loading && <p className="rounded-2xl bg-white p-8 text-center text-sm text-slate-500">No social profiles submitted yet.</p>}</section>}
     {tab === 'requests' && <section className="mt-4 space-y-3">{items.map((item) => <article key={item.id} className="rounded-2xl border border-slate-200 bg-white p-5"><div className="flex flex-wrap items-center justify-between gap-2"><div><p className="font-medium">{item.batch}</p><p className="text-xs text-slate-400">{new Date(item.created_at).toLocaleString()}</p></div><span className={`rounded-full px-3 py-1 text-xs ${item.status === 'approved' ? 'bg-emerald-50 text-emerald-700' : item.status === 'rejected' ? 'bg-red-50 text-red-700' : 'bg-amber-50 text-amber-700'}`}>{item.status}</span></div><div className="mt-3 flex flex-wrap gap-2">{item.image_path && <button onClick={() => showCard(item)} className="rounded-lg border px-3 py-2 text-sm">View ID card</button>}{item.status !== 'approved' && <button onClick={() => decide(item, 'approved')} className="rounded-lg bg-emerald-600 px-4 py-2 text-sm text-white">Approve</button>}{item.status !== 'rejected' && <button onClick={() => decide(item, 'rejected')} className="rounded-lg bg-red-600 px-4 py-2 text-sm text-white">Reject</button>}</div></article>)}{!items.length && !loading && <p className="rounded-2xl bg-white p-8 text-center text-sm text-slate-500">No student requests yet.</p>}</section>}
     {tab === 'chatLogs' && (
       <section className="mt-4 space-y-3">
