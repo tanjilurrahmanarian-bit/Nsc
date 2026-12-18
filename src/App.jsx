@@ -36,9 +36,9 @@ function Main() {
   const done = () => { setStatus('pending'); refresh() }
 
   return (
-    <main className="min-h-screen bg-[#f4f7fc] px-4 py-8 text-slate-900 sm:py-12">
-      <div className="mx-auto flex min-h-[80vh] max-w-5xl flex-col overflow-hidden rounded-[2rem] border border-white bg-white shadow-[0_24px_80px_-30px_rgba(23,54,100,.22)] md:flex-row">
-        <section className="relative flex flex-col justify-between overflow-hidden bg-gradient-to-br from-[#10264d] via-[#173d76] to-[#2563a8] p-7 text-white md:w-[42%] md:p-10">
+    <main className={status === 'approved' ? "min-h-screen bg-[#07130f] p-0 text-[#e6f1eb]" : "min-h-screen bg-[#f4f7fc] px-4 py-8 text-slate-900 sm:py-12"}>
+      <div className={status === 'approved' ? "mx-auto flex min-h-screen w-full max-w-5xl flex-col overflow-hidden bg-[#07130f] md:px-3 md:py-3" : "mx-auto flex min-h-[80vh] max-w-5xl flex-col overflow-hidden rounded-[2rem] border border-white bg-white shadow-[0_24px_80px_-30px_rgba(23,54,100,.22)] md:flex-row"}>
+        {status !== 'approved' && <section className="relative flex flex-col justify-between overflow-hidden bg-gradient-to-br from-[#10264d] via-[#173d76] to-[#2563a8] p-7 text-white md:w-[42%] md:p-10">
           <div className="pointer-events-none absolute -right-24 -top-24 h-72 w-72 rounded-full border border-white/10" />
           <div className="pointer-events-none absolute -bottom-32 -left-20 h-72 w-72 rounded-full border border-white/10" />
           <div className="relative">
@@ -54,24 +54,24 @@ function Main() {
             <span>Student community, built for NSC</span>
             <span className="rounded-full bg-white/10 px-3 py-1.5">{online} online</span>
           </div>
-        </section>
+        </section>}
 
-        <section className="flex min-h-[560px] flex-1 flex-col justify-center p-5 sm:p-9 md:p-12">
+        <section className={status === 'approved' ? "flex min-h-screen flex-1 flex-col p-3 sm:p-5 md:min-h-[calc(100dvh-1.5rem)]" : "flex min-h-[560px] flex-1 flex-col justify-center p-5 sm:p-9 md:p-12"}>
           {status === 'loading' && <div className="m-auto text-center"><div className="mx-auto mb-4 h-8 w-8 animate-spin rounded-full border-2 border-blue-100 border-t-blue-600" /><p className="text-sm text-slate-500">Checking your student status…</p></div>}
           {status === 'error' && <div className="m-auto max-w-sm text-center"><h2 className="text-xl font-semibold">Connection issue</h2><p className="mt-2 text-sm text-slate-500">{statusError}</p><button onClick={refresh} className="mt-5 rounded-xl bg-slate-900 px-5 py-3 text-sm font-medium text-white">Try again</button></div>}
           {status === 'none' && <Verify token={token} onDone={done} />}
           {status === 'rejected' && <Verify token={token} rejected onDone={done} />}
           {status === 'pending' && <div className="m-auto max-w-sm text-center"><div className="mx-auto mb-5 grid h-16 w-16 place-items-center rounded-2xl bg-amber-50 text-2xl">⌛</div><h2 className="text-2xl font-semibold">Request under review</h2><p className="mt-3 text-sm leading-6 text-slate-500">Your student card has been submitted. Once an NSC admin approves it, you can start connecting with other students.</p><p className="mt-6 text-xs text-slate-400">This page updates automatically.</p></div>}
           {status === 'approved' && <>
-            <div className="mb-4 grid grid-cols-2 gap-2 rounded-2xl bg-slate-100 p-1.5">
-              <button onClick={() => setChatMode('personal')} className={`rounded-xl px-3 py-3 text-sm font-semibold transition ${chatMode === 'personal' ? 'bg-white text-blue-800 shadow-sm' : 'text-slate-500'}`}>💬 Personal Chat</button>
-              <button onClick={() => setChatMode('group')} className={`rounded-xl px-3 py-3 text-sm font-semibold transition ${chatMode === 'group' ? 'bg-white text-indigo-800 shadow-sm' : 'text-slate-500'}`}>🌐 Anonymous Group</button>
+            <div className="mb-3 grid shrink-0 grid-cols-2 gap-2 rounded-2xl border border-white/5 bg-[#102019] p-1.5">
+              <button onClick={() => setChatMode('personal')} className={`rounded-xl px-3 py-3 text-sm font-semibold transition ${chatMode === 'personal' ? 'bg-[#e4f0e9] text-[#102019] shadow-sm' : 'text-[#9bb2a5]'}`}>💬 Personal Chat</button>
+              <button onClick={() => setChatMode('group')} className={`rounded-xl px-3 py-3 text-sm font-semibold transition ${chatMode === 'group' ? 'bg-[#e4f0e9] text-[#102019] shadow-sm' : 'text-[#9bb2a5]'}`}>🌐 Anonymous Group</button>
             </div>
             {chatMode === 'personal' ? <Chat token={token} /> : <GroupChat token={token} />}
           </>}
         </section>
       </div>
-      <p className="mx-auto mt-5 max-w-5xl text-center text-xs text-slate-400">Please be respectful. Never share passwords, private contact details or sensitive information with strangers.</p>
+      {status !== 'approved' && <p className="mx-auto mt-5 max-w-5xl text-center text-xs text-slate-400">Please be respectful. Never share passwords, private contact details or sensitive information with strangers.</p>}
     </main>
   )
 }
