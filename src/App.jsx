@@ -4,6 +4,7 @@ import Verify from './Verify'
 import Chat from './Chat'
 import GroupChat from './GroupChat'
 import Admin from './Admin'
+import VisitorTracker from './VisitorTracker'
 
 export default function App() {
   return window.location.pathname.replace(/\/+$/, '') === '/admin' ? <Admin /> : <Main />
