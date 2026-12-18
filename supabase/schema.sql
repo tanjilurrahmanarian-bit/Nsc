@@ -268,3 +268,63 @@ end;
 $$;
 revoke all on function public.admin_get_chat_logs() from public, anon;
 grant execute on function public.admin_get_chat_logs() to authenticated;
+
+
+-- Optional Web Push notifications for anonymous group messages.
+-- Browser subscriptions are private; clients can only register/unregister
+-- their own device token through the RPCs below.
+create table if not exists public.group_push_subscriptions (
+  id uuid primary key default gen_random_uuid(),
+  device_token text not null,
+  endpoint text not null unique,
+  subscription jsonb not null,
+  created_at timestamptz not null default now(),
+  updated_at timestamptz not null default now()
+);
+alter table public.group_push_subscriptions enable row level security;
+revoke all on public.group_push_subscriptions from anon, authenticated;
+create index if not exists group_push_subscriptions_device_token_idx
+  on public.group_push_subscriptions(device_token);
+
+create or replace function public.save_group_push_subscription(t text, sub jsonb)
+returns boolean language plpgsql security definer set search_path = ''
+as $$
+declare ep text;
+begin
+  if not exists (select 1 from public.verifications v where v.device_token=t and v.status='approved') then
+    raise exception 'Student is not verified';
+  end if;
+  ep := sub->>'endpoint';
+  if ep is null or length(ep)>2048 or sub->'keys'->>'p256dh' is null or sub->'keys'->>'auth' is null then
+    raise exception 'Invalid push subscription';
+  end if;
+  insert into public.group_push_subscriptions(device_token,endpoint,subscription,updated_at)
+  values(t,ep,sub,now())
+  on conflict(endpoint) do update set device_token=excluded.device_token,subscription=excluded.subscription,updated_at=now();
+  return true;
+end;
+$$;
+revoke all on function public.save_group_push_subscription(text,jsonb) from public;
+grant execute on function public.save_group_push_subscription(text,jsonb) to anon, authenticated;
+
+create or replace function public.delete_group_push_subscription(t text, ep text)
+returns boolean language plpgsql security definer set search_path = ''
+as $$
+begin
+  delete from public.group_push_subscriptions where device_token=t and endpoint=ep;
+  return true;
+end;
+$$;
+revoke all on function public.delete_group_push_subscription(text,text) from public;
+grant execute on function public.delete_group_push_subscription(text,text) to anon, authenticated;
+
+-- The private VAPID key is stored in Supabase Vault and is readable only
+-- by the server-side Edge Function service role.
+create or replace function public.get_group_push_private_key()
+returns text language sql security definer set search_path = ''
+as $$
+  select decrypted_secret from vault.decrypted_secrets
+  where name='group_push_vapid_private_key' limit 1;
+$$;
+revoke all on function public.get_group_push_private_key() from public, anon, authenticated;
+grant execute on function public.get_group_push_private_key() to service_role;
