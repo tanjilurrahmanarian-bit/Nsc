@@ -1,0 +1,120 @@
+-- NSC Connect schema
+-- Run once in the Supabase SQL Editor.
+-- Uses Supabase Auth for admin and Realtime Broadcast/Presence for chat.
+
+begin;
+create extension if not exists pgcrypto with schema extensions;
+
+create table if not exists public.verifications (
+  id uuid primary key default gen_random_uuid(),
+  device_token text unique not null check (length(device_token) between 20 and 100),
+  batch text not null check (length(batch) between 1 and 40),
+  image_path text,
+  status text not null default 'pending' check (status in ('pending', 'approved', 'rejected')),
+  created_at timestamptz not null default now()
+);
+create table if not exists public.match_queue (
+  q uuid primary key, token text not null, batch text not null,
+  only_batch boolean not null default false, room uuid, created_at timestamptz not null default now()
+);
+create index if not exists match_queue_waiting_idx on public.match_queue (created_at) where room is null;
+create table if not exists public.reports (
+  id uuid primary key default gen_random_uuid(), room uuid not null,
+  reason text not null check (length(reason) between 1 and 300),
+  last_messages jsonb not null default '[]'::jsonb, created_at timestamptz not null default now()
+);
+
+alter table public.verifications enable row level security;
+alter table public.match_queue enable row level security;
+alter table public.reports enable row level security;
+
+create or replace function public.is_nsc_admin()
+returns boolean language sql stable security invoker set search_path = ''
+as $$ select coalesce((auth.jwt() -> 'app_metadata' ->> 'role') = 'admin', false); $$;
+revoke all on function public.is_nsc_admin() from public;
+grant execute on function public.is_nsc_admin() to anon, authenticated;
+
+drop policy if exists "admin manage verifications" on public.verifications;
+create policy "admin manage verifications" on public.verifications for all to authenticated
+using (public.is_nsc_admin()) with check (public.is_nsc_admin());
+drop policy if exists "admin read reports" on public.reports;
+create policy "admin read reports" on public.reports for select to authenticated using (public.is_nsc_admin());
+drop policy if exists "anyone can submit reports" on public.reports;
+create policy "anyone can submit reports" on public.reports for insert to anon, authenticated
+with check (length(reason) between 1 and 300 and jsonb_typeof(last_messages) = 'array' and jsonb_array_length(last_messages) <= 6);
+
+revoke all on public.match_queue from anon, authenticated;
+revoke all on public.verifications from anon, authenticated;
+revoke all on public.reports from anon, authenticated;
+grant select, update on public.verifications to authenticated;
+grant select on public.reports to authenticated;
+grant insert on public.reports to anon, authenticated;
+
+insert into storage.buckets (id, name, public, file_size_limit, allowed_mime_types)
+values ('id-cards', 'id-cards', false, 6291456, array['image/jpeg', 'image/png', 'image/webp'])
+on conflict (id) do update set public = false, file_size_limit = 6291456,
+allowed_mime_types = array['image/jpeg', 'image/png', 'image/webp'];
+
+drop policy if exists "anonymous id card upload" on storage.objects;
+create policy "anonymous id card upload" on storage.objects for insert to anon, authenticated
+with check (bucket_id = 'id-cards' and name ~ '^[0-9a-fA-F-]{36}\.(jpg|png|webp)$');
+drop policy if exists "admin view id cards" on storage.objects;
+create policy "admin view id cards" on storage.objects for select to authenticated
+using (bucket_id = 'id-cards' and public.is_nsc_admin());
+drop policy if exists "admin delete id cards" on storage.objects;
+create policy "admin delete id cards" on storage.objects for delete to authenticated
+using (bucket_id = 'id-cards' and public.is_nsc_admin());
+
+create or replace function public.submit_verification(t text, b text, p text)
+returns void language plpgsql security definer set search_path = ''
+as $$
+declare changed_id uuid;
+begin
+  if t is null or length(t) < 20 or length(t) > 100 or b is null or length(b) < 1 or length(b) > 40
+     or p is null or p !~ '^[0-9a-fA-F-]{36}\.(jpg|png|webp)$' then raise exception 'Invalid verification submission'; end if;
+  insert into public.verifications(device_token, batch, image_path, status) values (t,b,p,'pending')
+  on conflict (device_token) do update set batch=excluded.batch,image_path=excluded.image_path,status='pending',created_at=now()
+  where public.verifications.status='rejected' returning id into changed_id;
+  if changed_id is null then raise exception 'A verification request is already pending or approved'; end if;
+end; $$;
+
+create or replace function public.get_status(t text)
+returns text language sql stable security definer set search_path = ''
+as $$ select coalesce((select v.status from public.verifications v where v.device_token=t),'none'); $$;
+
+create or replace function public.join_queue(t text, qid uuid, ob boolean)
+returns table(r_room uuid, r_other uuid) language plpgsql security definer set search_path = ''
+as $$
+declare student_batch text; waiting public.match_queue%rowtype; room_id uuid;
+begin
+  select v.batch into student_batch from public.verifications v where v.device_token=t and v.status='approved';
+  if student_batch is null then raise exception 'Student is not verified'; end if;
+  if qid is null then raise exception 'Invalid queue ID'; end if;
+  delete from public.match_queue where token=t;
+  delete from public.match_queue where created_at < now()-interval '3 minutes';
+  select q.* into waiting from public.match_queue q where q.room is null and q.token<>t
+    and q.created_at>now()-interval '2 minutes' and (not ob or q.batch=student_batch)
+    and (not q.only_batch or q.batch=student_batch) order by q.created_at limit 1 for update skip locked;
+  if found then room_id:=gen_random_uuid(); update public.match_queue set room=room_id where q=waiting.q;
+    return query select room_id,waiting.q;
+  else insert into public.match_queue(q,token,batch,only_batch) values(qid,t,student_batch,coalesce(ob,false));
+    return query select null::uuid,null::uuid; end if;
+end; $$;
+
+create or replace function public.leave_queue(qid uuid)
+returns void language sql security definer set search_path = ''
+as $$ delete from public.match_queue where q=qid; $$;
+
+revoke all on function public.submit_verification(text,text,text) from public;
+revoke all on function public.get_status(text) from public;
+revoke all on function public.join_queue(text,uuid,boolean) from public;
+revoke all on function public.leave_queue(uuid) from public;
+grant execute on function public.submit_verification(text,text,text) to anon, authenticated;
+grant execute on function public.get_status(text) to anon, authenticated;
+grant execute on function public.join_queue(text,uuid,boolean) to anon, authenticated;
+grant execute on function public.leave_queue(uuid) to anon, authenticated;
+commit;
+
+-- After creating the administrator in Supabase Auth, assign server-side metadata:
+-- update auth.users set raw_app_meta_data = coalesce(raw_app_meta_data, '{}'::jsonb) || '{"role":"admin"}'::jsonb
+-- where email = 'admin@example.com';
