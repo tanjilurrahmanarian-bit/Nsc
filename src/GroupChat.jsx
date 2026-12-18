@@ -118,7 +118,7 @@ export default function GroupChat({ token }) {
         </div>
         <span className="rounded-full border border-emerald-100 bg-emerald-50 px-3 py-1.5 text-xs font-semibold text-emerald-700">{online} online</span>
       </header>
-      <p className="mb-3 rounded-xl border border-indigo-100 bg-indigo-50/70 px-3 py-2 text-xs leading-5 text-indigo-900">Messages are visible to all approved members and remain available when you return. Your real identity and student ID are not shown in chat.</p>
+      <p className="mb-3 rounded-xl border border-indigo-100 bg-indigo-50/70 px-3 py-2 text-xs leading-5 text-indigo-900">Messages are visible to all approved members and remain available when you return. Your real identity and student ID are hidden from other students, but authorized NSC admins can review messages and the related verification ID card for safety.</p>
       {error && <p role="status" className="mb-3 rounded-xl border border-amber-100 bg-amber-50 p-3 text-sm text-amber-800">{error}</p>}
       <div className="min-h-[300px] flex-1 space-y-3 overflow-y-auto overscroll-contain rounded-2xl border border-slate-100 bg-slate-50/80 p-3 sm:p-4" aria-live="polite">
         {messages.length === 0 && <div className="grid min-h-48 place-items-center text-center"><div><div className="mb-2 text-3xl">👋</div><p className="text-sm font-semibold text-slate-700">Start the conversation</p><p className="mt-1 text-xs text-slate-400">Be respectful and keep personal details private.</p></div></div>}
