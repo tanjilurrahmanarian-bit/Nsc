@@ -41,7 +41,7 @@ function Main() {
           <div className="pointer-events-none absolute -bottom-32 -left-20 h-72 w-72 rounded-full border border-white/10" />
           <div className="relative">
             <div className="mb-12 flex items-center gap-3">
-              <img src="/logo.png" alt="Narsingdi Science College logo" className="h-[76px] w-[76px] shrink-0 rounded-2xl bg-white p-1.5 object-contain shadow-lg ring-1 ring-white/30 sm:h-[84px] sm:w-[84px]" />
+              <img src="/logo.jpg" alt="Narsingdi Science College logo" className="block h-24 w-24 shrink-0 object-contain sm:h-28 sm:w-28" />
               <div><p className="font-semibold tracking-wide">NSC STRANGERS</p><p className="text-xs text-blue-100/70">Narsingdi Science College</p></div>
             </div>
             <p className="mb-3 text-xs font-semibold uppercase tracking-[.24em] text-blue-200">Your campus. Your community.</p>
