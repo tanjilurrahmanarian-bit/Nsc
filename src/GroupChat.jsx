@@ -1,6 +1,12 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { sb, clean } from './lib'
 
+const VAPID_PUBLIC_KEY = "BASVDjCBFggXeiySieQn6-1ttVXyIs4VWdn-NOHpfCBZpG6ofUrERCJ6qJrJyEimcx4igEPM_yO7ydZeu3clNhg";
+const decodeVapidKey = (value) => {
+  const padding = "=".repeat((4 - value.length % 4) % 4);
+  const raw = atob((value + padding).replace(/-/g, "+").replace(/_/g, "/"));
+  return Uint8Array.from(raw, (char) => char.charCodeAt(0));
+};
 const asMessage = (row) => ({
   id: row.id,
   author: row.author_label,
@@ -18,12 +24,57 @@ export default function GroupChat({ token }) {
   const [online, setOnline] = useState(0)
   const [error, setError] = useState('')
   const [busy, setBusy] = useState(false)
+  const [pushEnabled, setPushEnabled] = useState(false)
+  const [pushBusy, setPushBusy] = useState(false)
+  const [pushSupported, setPushSupported] = useState(true)
   const [reporting, setReporting] = useState(null)
   const [reason, setReason] = useState('Inappropriate or harmful message')
   const channelRef = useRef(null)
   const bottomRef = useRef(null)
   const inputRef = useRef(null)
   const seen = useRef(new Set())
+
+  useEffect(() => {
+    const supported = typeof window !== "undefined" && "serviceWorker" in navigator && "PushManager" in window && "Notification" in window && window.isSecureContext;
+    setPushSupported(supported);
+    if (!supported) return;
+    navigator.serviceWorker.register("/sw.js").then(async (registration) => {
+      const existing = await registration.pushManager.getSubscription();
+      if (existing) {
+        const { error: saveError } = await sb.rpc("save_group_push_subscription", { t: token, sub: existing.toJSON() });
+        if (!saveError) setPushEnabled(true);
+      }
+    }).catch((err) => console.warn("Push setup unavailable", err));
+  }, [token]);
+
+  const togglePush = async () => {
+    if (!pushSupported || pushBusy) return;
+    setPushBusy(true);
+    setError("");
+    try {
+      const permission = Notification.permission === "granted" ? "granted" : await Notification.requestPermission();
+      if (permission !== "granted") throw new Error("Notification permission was not granted. Please allow notifications in browser settings.");
+      const registration = await navigator.serviceWorker.register("/sw.js");
+      const current = await registration.pushManager.getSubscription();
+      if (current && pushEnabled) {
+        await sb.rpc("delete_group_push_subscription", { t: token, ep: current.endpoint });
+        await current.unsubscribe();
+        setPushEnabled(false);
+      } else {
+        const subscription = current || await registration.pushManager.subscribe({
+          userVisibleOnly: true,
+          applicationServerKey: decodeVapidKey(VAPID_PUBLIC_KEY),
+        });
+        const { error: saveError } = await sb.rpc("save_group_push_subscription", { t: token, sub: subscription.toJSON() });
+        if (saveError) throw saveError;
+        setPushEnabled(true);
+      }
+    } catch (err) {
+      setError(err.message || "Could not enable notifications on this device.");
+    } finally {
+      setPushBusy(false);
+    }
+  };
 
   const addMessage = useCallback((row) => {
     const msg = asMessage(row)
@@ -82,6 +133,8 @@ export default function GroupChat({ token }) {
       const row = Array.isArray(data) ? data[0] : data
       if (row) {
         addMessage(row)
+        void sb.functions.invoke("group-push-notify", { body: { t: token, message_id: row.id } })
+          .then(({ error: pushError }) => { if (pushError) console.warn("Group push notification failed", pushError) })
         const channel = channelRef.current
         if (channel) {
           const result = await channel.send({ type: 'broadcast', event: 'new-message', payload: { message: row } })
@@ -116,7 +169,12 @@ export default function GroupChat({ token }) {
           <div className="grid h-12 w-12 place-items-center rounded-full bg-gradient-to-br from-emerald-400 to-cyan-500 text-2xl text-white">🌐</div>
           <div><h2 className="text-base font-bold tracking-tight text-[#eef8f1] sm:text-lg">NSC Anonymous Group</h2><p className="mt-0.5 text-xs text-[#9bb2a5]">A shared space for verified students</p></div>
         </div>
-        <span className="rounded-full border border-emerald-100 bg-emerald-50 px-3 py-1.5 text-xs font-semibold text-emerald-700">{online} online</span>
+        <div className="flex shrink-0 items-center gap-2">
+          <button type="button" onClick={togglePush} disabled={!pushSupported || pushBusy} title={!pushSupported ? "Push notifications are not supported in this browser" : "Turn group message notifications on or off"} className={`rounded-full border px-3 py-2 text-[11px] font-semibold transition ${pushEnabled ? "border-emerald-700 bg-emerald-950 text-emerald-200" : "border-white/10 bg-[#17251e] text-[#c0d2c6]"} disabled:opacity-40`}>
+            {pushBusy ? "…" : pushEnabled ? "🔔 On" : "🔔 Enable"}
+          </button>
+          <span className="rounded-full border border-emerald-900 bg-emerald-950/70 px-3 py-1.5 text-xs font-semibold text-emerald-300">{online} online</span>
+        </div>
       </header>
       <p className="mb-2 shrink-0 rounded-xl border border-white/5 bg-[#102019] px-3 py-2 text-xs leading-5 text-[#9bb2a5]">Messages are visible to all approved members and remain available when you return. Your real identity and student ID are hidden from other students, but authorized NSC admins can review messages and the related verification ID card for safety.</p>
       {error && <p role="status" className="mb-3 rounded-xl border border-amber-100 bg-amber-50 p-3 text-sm text-amber-800">{error}</p>}
