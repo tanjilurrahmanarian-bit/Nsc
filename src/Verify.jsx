@@ -107,7 +107,7 @@ export default function Verify({ token, rejected, onDone }) {
         {rejected && <p className="mt-2 rounded-lg bg-red-50 p-3 text-sm text-red-700">Your last submission was rejected. Please upload a clearer photo.</p>}
       </div>
       <div className="rounded-xl border border-slate-200 bg-slate-50 p-3 text-sm text-slate-600">
-        🔒 Your ID image is private and is deleted when an admin approves or rejects your request. Don't upload unrelated documents.
+        🔒 Your ID image is private. Admins may keep it for verification records and can review it again later. Don't upload unrelated documents.
       </div>
       <div className="rounded-xl border border-blue-100 bg-blue-50 p-3 text-sm text-blue-900">
         The preliminary text scan checks for “Narsingdi Science College”, college code “3031” and EIIN “134201”. A match does not prove that a card is genuine; an NSC admin makes the final decision.
