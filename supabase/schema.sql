@@ -118,3 +118,9 @@ commit;
 -- After creating the administrator in Supabase Auth, assign server-side metadata:
 -- update auth.users set raw_app_meta_data = coalesce(raw_app_meta_data, '{}'::jsonb) || '{"role":"admin"}'::jsonb
 -- where email = 'admin@example.com';
+
+
+-- Anonymous group chat (added 2026-12-18). The live migration is recorded in Supabase.
+-- Tables: group_messages (persistent history) and group_reports (admin review).
+-- RPCs: get_group_messages, post_group_message, report_group_message.
+-- Group reports are readable only by authenticated admins via is_nsc_admin().
