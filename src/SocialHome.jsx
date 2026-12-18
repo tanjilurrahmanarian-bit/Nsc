@@ -23,6 +23,7 @@ export default function SocialHome({ onLegacyChat }) {
   const [username, setUsername] = useState('')
   const [draft, setDraft] = useState('')
   const [activeTab, setActiveTab] = useState('home')
+  const [idCardFile, setIdCardFile] = useState(null)
 
   const loadProfile = useCallback(async (user) => {
     if (!user) { setProfile(null); return }
@@ -92,6 +93,25 @@ export default function SocialHome({ onLegacyChat }) {
     finally { setBusy(false) }
   }
 
+  async function submitStudentCard(e) {
+    e.preventDefault()
+    if (!idCardFile || !profile) return
+    setBusy(true); setError('')
+    try {
+      if (!['image/jpeg','image/png','image/webp','application/pdf'].includes(idCardFile.type)) throw new Error('Upload a JPG, PNG, WEBP or PDF file.')
+      if (idCardFile.size > 10 * 1024 * 1024) throw new Error('Student ID card must be 10 MB or smaller.')
+      const safeName = idCardFile.name.replace(/[^a-zA-Z0-9._-]/g, '_')
+      const path = `${session.user.id}/${Date.now()}-${safeName}`
+      const { error: uploadError } = await sb.storage.from('social-id-cards').upload(path, idCardFile, { upsert: false })
+      if (uploadError) throw uploadError
+      const { error: updateError } = await sb.from('social_profiles').update({ student_id_card_path: path }).eq('user_id', session.user.id)
+      if (updateError) throw updateError
+      setIdCardFile(null)
+      await loadProfile(session.user)
+    } catch (e) { setError(e.message) }
+    finally { setBusy(false) }
+  }
+
   async function publish(e) {
     e.preventDefault()
     if (!draft.trim() || !profile) return
@@ -155,7 +175,7 @@ export default function SocialHome({ onLegacyChat }) {
 
   if (profile.verification_status !== 'verified') return (
     <main className="min-h-screen bg-[#f5f7fb] p-4 grid place-items-center"><div className="w-full max-w-lg rounded-3xl bg-white p-8 text-center shadow-xl">
-      <div className="mx-auto grid h-16 w-16 place-items-center rounded-2xl bg-amber-50 text-3xl">⌛</div><h1 className="mt-5 text-2xl font-bold text-slate-900">Profile awaiting verification</h1><p className="mt-3 text-slate-600">Your account is created, but a college admin must verify your student status before you can post, like or comment.</p><p className="mt-3 text-sm text-slate-400">Signed in as {profile.full_name} · @{profile.username}</p><button onClick={() => sb.auth.signOut()} className="mt-6 rounded-xl border px-5 py-3 text-sm font-semibold">Sign out</button></div></main>
+      <div className="mx-auto grid h-16 w-16 place-items-center rounded-2xl bg-amber-50 text-3xl">⌛</div><h1 className="mt-5 text-2xl font-bold text-slate-900">Profile awaiting verification</h1><p className="mt-3 text-slate-600">Your account is created, but a college admin must verify your student status before you can post, like or comment.</p><p className="mt-3 text-sm text-slate-400">Signed in as {profile.full_name} · @{profile.username}</p><form onSubmit={submitStudentCard} className="mt-6 rounded-2xl border border-slate-200 p-4 text-left"><label className="block text-sm font-semibold text-slate-800">Student ID card verification</label><p className="mt-1 text-xs leading-5 text-slate-500">Upload a clear student ID card photo or PDF. It stays private and is visible only to you and authorized admins.</p><input type="file" accept="image/jpeg,image/png,image/webp,application/pdf" onChange={e=>setIdCardFile(e.target.files?.[0] || null)} className="mt-3 block w-full text-sm"/><button disabled={busy || !idCardFile} className="mt-3 w-full rounded-xl bg-blue-700 p-3 text-sm font-semibold text-white disabled:opacity-50">{busy ? 'Uploading…' : profile.student_id_card_path ? 'Replace student ID card' : 'Submit student ID card'}</button>{profile.student_id_card_path && <p className="mt-2 text-xs text-emerald-700">✓ ID card submitted for admin review.</p>}</form>{error && <p className="mt-3 text-sm text-rose-600">{error}</p>}<button onClick={() => sb.auth.signOut()} className="mt-4 rounded-xl border px-5 py-3 text-sm font-semibold">Sign out</button></div></main>
   )
 
   return (
