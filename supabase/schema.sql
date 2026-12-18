@@ -200,3 +200,49 @@ revoke all on function public.report_group_message(text,uuid,text) from public;
 grant execute on function public.get_group_messages(text,integer) to anon, authenticated;
 grant execute on function public.post_group_message(text,text,uuid) to anon, authenticated;
 grant execute on function public.report_group_message(text,uuid,text) to anon, authenticated;
+
+-- Admin-only chat history and identity review.
+create table if not exists public.private_chat_messages (
+  id uuid primary key default gen_random_uuid(),
+  room_id uuid not null,
+  device_token text not null references public.verifications(device_token) on delete cascade,
+  content text not null check (length(content) between 1 and 1000),
+  created_at timestamptz not null default now()
+);
+create index if not exists private_chat_messages_room_idx on public.private_chat_messages(room_id, created_at);
+create index if not exists private_chat_messages_created_idx on public.private_chat_messages(created_at desc);
+alter table public.private_chat_messages enable row level security;
+revoke all on public.private_chat_messages from anon, authenticated;
+
+create or replace function public.save_private_chat_message(t text, rid uuid, body text)
+returns void language plpgsql security definer set search_path = ''
+as $$
+declare clean_body text;
+begin
+  if not exists (select 1 from public.verifications v where v.device_token=t and v.status='approved') then raise exception 'Student is not verified'; end if;
+  if rid is null then raise exception 'Invalid chat room'; end if;
+  clean_body := btrim(coalesce(body,''));
+  if length(clean_body)<1 or length(clean_body)>1000 then raise exception 'Message must be 1–1000 characters'; end if;
+  insert into public.private_chat_messages(room_id,device_token,content) values(rid,t,clean_body);
+end;
+$$;
+
+create or replace function public.admin_get_chat_logs()
+returns table(chat_type text, room_id uuid, message_id uuid, device_token text, author_label text, content text, created_at timestamptz, batch text, image_path text)
+language plpgsql security definer set search_path = ''
+as $$
+begin
+  if not coalesce(public.is_nsc_admin(),false) then raise exception 'Admin access required'; end if;
+  return query
+    select 'Personal'::text, p.room_id, p.id, p.device_token, 'Private participant'::text, p.content, p.created_at, v.batch, v.image_path
+    from public.private_chat_messages p left join public.verifications v on v.device_token=p.device_token
+    union all
+    select 'Group'::text, null::uuid, g.id, g.device_token, g.author_label, g.content, g.created_at, v.batch, v.image_path
+    from public.group_messages g left join public.verifications v on v.device_token=g.device_token
+    order by created_at desc limit 1000;
+end;
+$$;
+revoke all on function public.save_private_chat_message(text,uuid,text) from public;
+grant execute on function public.save_private_chat_message(text,uuid,text) to anon, authenticated;
+revoke all on function public.admin_get_chat_logs() from public, anon;
+grant execute on function public.admin_get_chat_logs() to authenticated;
