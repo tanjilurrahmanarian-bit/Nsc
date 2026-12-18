@@ -1,9 +1,10 @@
-import { useCallback, useEffect, useState } from 'react'
+import { useCallback, useEffect, useRef, useState } from 'react'
 import { sb, notify } from './lib'
 import VisitorAnalytics from './VisitorAnalytics'
 
 export default function Admin() {
   const [session, setSession] = useState(null)
+  const authCheckRef = useRef(0)
   const [email, setEmail] = useState('')
   const [password, setPassword] = useState('')
   const [items, setItems] = useState([])
@@ -21,7 +22,7 @@ export default function Admin() {
   const [previewBusy, setPreviewBusy] = useState(false)
 
   const load = useCallback(async () => {
-    if (!session) return
+    if (!session || session.user?.app_metadata?.role !== 'admin') return
     setLoading(true); setError('')
     const [{ data: v, error: ve }, { data: r, error: re }, { data: gr, error: gre }, { data: logs, error: le }, { data: reads, error: readError }, { data: profiles, error: profileError }, { data: ocrReviews, error: ocrError }] = await Promise.all([
       sb.from('verifications').select('*').order('created_at', { ascending: false }),
@@ -37,9 +38,55 @@ export default function Admin() {
   }, [session])
 
   useEffect(() => {
-    sb.auth.getSession().then(({ data }) => setSession(data.session))
-    const { data: listener } = sb.auth.onAuthStateChange((_event, next) => setSession(next))
-    return () => listener.subscription.unsubscribe()
+    let active = true
+
+    const validateSession = async (nextSession) => {
+      const checkId = ++authCheckRef.current
+      if (!nextSession) {
+        if (active && checkId === authCheckRef.current) setSession(null)
+        return
+      }
+
+      // Verify the identity and trusted app_metadata claim with Supabase,
+      // rather than trusting a cached session or user-editable user_metadata.
+      const { data, error: userError } = await sb.auth.getUser()
+      if (!active || checkId !== authCheckRef.current) return
+
+      const verifiedUser = data?.user
+      if (
+        userError ||
+        !verifiedUser ||
+        verifiedUser.id !== nextSession.user?.id ||
+        verifiedUser.app_metadata?.role !== 'admin'
+      ) {
+        setSession(null)
+        setError('This account does not have the NSC admin role. Use an authorized admin account.')
+        return
+      }
+
+      setError('')
+      setSession(nextSession)
+    }
+
+    sb.auth.getSession().then(({ data, error: sessionError }) => {
+      if (sessionError) {
+        setSession(null)
+        setError(sessionError.message)
+        return
+      }
+      void validateSession(data.session)
+    })
+
+    const { data: listener } = sb.auth.onAuthStateChange((_event, nextSession) => {
+      // Defer the network verification until after the auth callback returns.
+      Promise.resolve().then(() => validateSession(nextSession))
+    })
+
+    return () => {
+      active = false
+      authCheckRef.current += 1
+      listener.subscription.unsubscribe()
+    }
   }, [])
 
   useEffect(() => { load() }, [load])
@@ -49,7 +96,7 @@ export default function Admin() {
     const { data, error: authError } = await sb.auth.signInWithPassword({ email, password })
     if (authError) { setError(authError.message); return }
     if (data.user?.app_metadata?.role !== 'admin') {
-      await sb.auth.signOut()
+      setSession(null)
       setError('This account does not have the NSC admin role.')
       return
     }
