@@ -176,7 +176,7 @@ export default function SocialHome({ onLegacyChat }) {
           <p className="mt-2 text-sm text-slate-500">Use your account to join the student community.</p>
           <form onSubmit={authenticate} className="mt-7 space-y-4">
             {mode === 'signup' && <>
-              <input required minLength="2" maxLength="80" value={fullName} onChange={e => setFullName(e.target.value)} placeholder="Full name" className="w-full rounded-xl border border-slate-200 px-4 py-3 outline-none focus:border-blue-500"/>
+              <input required minLength="2" maxLength="80" value={fullName} onChange={e => setFullName(e.target.value)} placeholder="Full name" className="w-full rounded-xl border border-slate-200 bg-white px-4 py-3 text-slate-900 placeholder:text-slate-400 outline-none focus:border-blue-500 focus:ring-2 focus:ring-blue-100"/>
               <input required minLength="3" maxLength="24" pattern="[A-Za-z0-9_]+" value={username} onChange={e => setUsername(e.target.value)} placeholder="Username (letters, numbers, _)" className="w-full rounded-xl border border-slate-200 px-4 py-3 outline-none focus:border-blue-500"/>
             </>}
             <input required type="email" value={email} onChange={e => setEmail(e.target.value)} placeholder="Email address" className="w-full rounded-xl border border-slate-200 px-4 py-3 outline-none focus:border-blue-500"/>
@@ -194,7 +194,7 @@ export default function SocialHome({ onLegacyChat }) {
   if (!profile) return (
     <main className="min-h-screen bg-slate-50 p-4 grid place-items-center"><form onSubmit={createProfile} className="w-full max-w-md rounded-3xl bg-white p-7 shadow-xl">
       <div className="text-xs font-bold tracking-[.2em] text-blue-700">NSC SOCIAL</div><h1 className="mt-3 text-2xl font-bold">Set up your profile</h1><p className="mt-2 text-sm text-slate-500">Your public name and username will appear on posts.</p>
-      <div className="mt-6 space-y-3"><input required minLength="2" maxLength="80" value={fullName} onChange={e => setFullName(e.target.value)} placeholder="Full name" className="w-full rounded-xl border p-3"/><input required minLength="3" maxLength="24" pattern="[A-Za-z0-9_]+" value={username} onChange={e => setUsername(e.target.value)} placeholder="Username" className="w-full rounded-xl border p-3"/></div>
+      <div className="mt-6 space-y-3"><input required minLength="2" maxLength="80" value={fullName} onChange={e => setFullName(e.target.value)} placeholder="Full name" className="w-full rounded-xl border border-slate-200 bg-white p-3 text-slate-900 placeholder:text-slate-400 outline-none focus:border-blue-500 focus:ring-2 focus:ring-blue-100"/><input required minLength="3" maxLength="24" pattern="[A-Za-z0-9_]+" value={username} onChange={e => setUsername(e.target.value)} placeholder="Username" className="w-full rounded-xl border p-3"/></div>
       {error && <p className="mt-3 text-sm text-rose-600">{error}</p>}<button disabled={busy} className="mt-5 w-full rounded-xl bg-blue-700 p-3 font-semibold text-white">{busy ? 'Saving…' : 'Create profile'}</button>
       <button type="button" onClick={() => sb.auth.signOut()} className="mt-3 w-full text-sm text-slate-500">Sign out</button>
     </form></main>
