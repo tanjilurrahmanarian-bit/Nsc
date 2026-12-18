@@ -34,6 +34,23 @@ export default function Chat({ token }) {
     if (matchError) { setError(matchError.message); setPhase('idle'); return }
     const match = Array.isArray(data) ? data[0] : data
     if (match?.r_room) {
+      // Notify the student who was already waiting in their private queue channel.
+      const waitingChannel = sb.channel(`q:${match.r_other}`)
+      await new Promise((resolve, reject) => {
+        const timeout = setTimeout(() => reject(new Error('Match notification timed out')), 8000)
+        waitingChannel.subscribe((state) => {
+          if (state === 'SUBSCRIBED') { clearTimeout(timeout); resolve() }
+          else if (state === 'CHANNEL_ERROR' || state === 'TIMED_OUT') {
+            clearTimeout(timeout); reject(new Error(`Realtime status: ${state}`))
+          }
+        })
+      })
+      await waitingChannel.send({
+        type: 'broadcast',
+        event: 'matched',
+        payload: { room: match.r_room, other: qid },
+      })
+      await sb.removeChannel(waitingChannel)
       await startRoom(match.r_room, match.r_other)
       return
     }
