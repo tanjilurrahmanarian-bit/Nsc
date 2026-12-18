@@ -163,10 +163,10 @@ export default function GroupChat({ token }) {
   }
 
   return (
-    <div className="relative flex h-[calc(100dvh-2rem)] min-h-[560px] flex-1 flex-col overflow-hidden bg-[#07130f] text-[#e6f1eb] sm:h-[calc(100dvh-3rem)] sm:rounded-[28px] sm:border sm:border-emerald-950">
-      <header className="mb-3 flex shrink-0 items-center justify-between gap-3 rounded-[22px] border border-white/5 bg-[#102019] px-4 py-3 shadow-lg">
+    <div className="relative flex h-full min-h-0 flex-1 flex-col overflow-hidden bg-[#07130f] text-[#e6f1eb] sm:h-[calc(100dvh-3rem)] sm:rounded-[28px] sm:border sm:border-emerald-950">
+      <header className="mb-2 flex shrink-0 items-center justify-between gap-2 rounded-[20px] border border-white/5 bg-[#102019] px-3 py-2.5 shadow-lg">
         <div className="flex items-center gap-3">
-          <div className="grid h-12 w-12 place-items-center rounded-full bg-gradient-to-br from-emerald-400 to-cyan-500 text-2xl text-white">🌐</div>
+          <div className="grid h-10 w-10 place-items-center rounded-full bg-gradient-to-br from-emerald-400 to-cyan-500 text-2xl text-white">🌐</div>
           <div><h2 className="text-base font-bold tracking-tight text-[#eef8f1] sm:text-lg">NSC Anonymous Group</h2><p className="mt-0.5 text-xs text-[#9bb2a5]">A shared space for verified students</p></div>
         </div>
         <div className="flex shrink-0 items-center gap-2">
@@ -176,22 +176,22 @@ export default function GroupChat({ token }) {
           <span className="rounded-full border border-emerald-900 bg-emerald-950/70 px-3 py-1.5 text-xs font-semibold text-emerald-300">{online} online</span>
         </div>
       </header>
-      <p className="mb-2 shrink-0 rounded-xl border border-white/5 bg-[#102019] px-3 py-2 text-xs leading-5 text-[#9bb2a5]">Messages are visible to all approved members and remain available when you return. Your real identity and student ID are hidden from other students, but authorized NSC admins can review messages and the related verification ID card for safety.</p>
+      <p className="mb-2 shrink-0 rounded-xl border border-white/5 bg-[#102019] px-3 py-1.5 text-[11px] leading-4 text-[#a9c0b3] sm:text-xs sm:leading-5">Messages are visible to all approved members and remain available when you return. Your real identity and student ID are hidden from other students, but authorized NSC admins can review messages and the related verification ID card for safety.</p>
       {error && <p role="status" className="mb-3 rounded-xl border border-amber-100 bg-amber-50 p-3 text-sm text-amber-800">{error}</p>}
-      <div className="min-h-[300px] flex-1 space-y-3 overflow-y-auto overscroll-contain rounded-2xl border border-white/[0.04] bg-[radial-gradient(#183126_1px,transparent_1px)] [background-size:28px_28px] p-3 sm:p-4" aria-live="polite">
+      <div className="min-h-0 flex-1 space-y-2 overflow-y-auto overscroll-contain rounded-2xl border border-white/[0.04] bg-[radial-gradient(#183126_1px,transparent_1px)] [background-size:28px_28px] p-2 sm:p-3" aria-live="polite">
         {messages.length === 0 && <div className="grid min-h-48 place-items-center text-center"><div><div className="mb-2 text-3xl">👋</div><p className="text-sm font-semibold text-slate-700">Start the conversation</p><p className="mt-1 text-xs text-slate-400">Be respectful and keep personal details private.</p></div></div>}
-        {messages.map((m) => <article key={m.id} className="rounded-2xl border border-white/10 bg-[#17251e] p-3 shadow-sm">
-          <div className="mb-1 flex items-center justify-between gap-2"><span className="text-xs font-bold text-indigo-700">{m.author}</span><time className="text-[10px] text-slate-400">{new Date(m.at).toLocaleString([], { dateStyle: 'short', timeStyle: 'short' })}</time></div>
-          {m.replyText && <div className="mb-2 rounded-lg border-l-2 border-indigo-300 bg-slate-50 px-3 py-2 text-xs text-slate-500"><b>{m.replyAuthor || 'Anonymous'}:</b> {m.replyText}</div>}
-          <p className="whitespace-pre-wrap break-words text-sm leading-6 text-slate-700">{m.text}</p>
-          <div className="mt-2 flex justify-end gap-3"><button onClick={() => { setReply(m); inputRef.current?.focus() }} className="text-xs font-semibold text-indigo-700">Reply</button><button onClick={() => setReporting(m)} className="text-xs text-slate-400 hover:text-red-600">Report</button></div>
+        {messages.map((m) => <article key={m.id} className="ml-0 max-w-[88%] rounded-2xl rounded-tl-md border border-emerald-300/10 bg-[#193329] px-3 py-2.5 shadow-sm sm:max-w-[78%]">
+          <div className="mb-1 flex items-center justify-between gap-2"><span className="text-xs font-bold text-emerald-300">{m.author}</span><time className="text-[10px] text-[#9bb2a5]">{new Date(m.at).toLocaleString([], { dateStyle: 'short', timeStyle: 'short' })}</time></div>
+          {m.replyText && <div className="mb-2 rounded-lg border-l-2 border-emerald-400 bg-[#10251c] px-3 py-2 text-xs text-[#b5c9bc]"><b>{m.replyAuthor || 'Anonymous'}:</b> {m.replyText}</div>}
+          <p className="whitespace-pre-wrap break-words text-sm leading-5 text-[#eff8f2]">{m.text}</p>
+          <div className="mt-2 flex justify-end gap-3"><button onClick={() => { setReply(m); inputRef.current?.focus() }} className="text-xs font-semibold text-emerald-300">Reply</button><button onClick={() => setReporting(m)} className="text-xs text-[#9bb2a5] hover:text-rose-300">Report</button></div>
         </article>)}
         <div ref={bottomRef} />
       </div>
-      {reply && <div className="mt-2 flex items-center justify-between gap-2 rounded-xl bg-indigo-50 px-3 py-2 text-xs text-indigo-900"><span className="min-w-0 truncate">Replying to <b>{reply.author}</b>: {reply.text}</span><button onClick={() => setReply(null)} className="font-bold">✕</button></div>}
-      <form onSubmit={send} className="mt-3 flex shrink-0 items-center gap-2 rounded-full border border-white/[0.06] bg-[#102019] p-2 shadow-lg focus-within:border-emerald-800">
-        <input ref={inputRef} value={draft} onChange={(e) => setDraft(e.target.value)} maxLength={1000} placeholder="Type a message" autoComplete="off" className="min-w-0 flex-1 rounded-full bg-[#0a1711] px-4 py-3 text-base text-[#e8f1eb] outline-none placeholder:text-[#71877a] sm:text-sm" aria-label="Write a group message" />
-        <button type="submit" disabled={!draft.trim() || busy} onPointerDown={(e) => e.preventDefault()} className="grid h-11 w-11 shrink-0 place-items-center rounded-full bg-[#176b53] text-lg font-bold text-white disabled:opacity-40">{busy ? '…' : '➤'}</button>
+      {reply && <div className="mt-2 flex shrink-0 items-center justify-between gap-2 rounded-xl bg-[#17372a] px-3 py-2 text-xs text-[#d5e9dc]"><span className="min-w-0 truncate">Replying to <b>{reply.author}</b>: {reply.text}</span><button onClick={() => setReply(null)} className="font-bold">✕</button></div>}
+      <form onSubmit={send} className="mt-2 flex shrink-0 items-center gap-2 rounded-full border border-emerald-300/15 bg-[#12271d] p-1.5 shadow-[0_8px_28px_rgba(0,0,0,.35)] focus-within:border-emerald-800">
+        <input ref={inputRef} value={draft} onChange={(e) => setDraft(e.target.value)} maxLength={1000} placeholder="Type a message" autoComplete="off" className="min-w-0 flex-1 rounded-full bg-[#081a12] px-4 py-3 text-base text-white outline-none placeholder:text-[#9bb5a5] sm:text-sm" aria-label="Write a group message" />
+        <button type="submit" disabled={!draft.trim() || busy} onPointerDown={(e) => e.preventDefault()} className="grid h-11 w-11 shrink-0 place-items-center rounded-full bg-gradient-to-br from-emerald-400 to-emerald-600 text-xl font-bold text-white shadow-md shadow-emerald-950/60 disabled:opacity-40">{busy ? '…' : '➤'}</button>
       </form>
       <p className="mt-2 text-center text-[10px] text-slate-400">Please don't share phone numbers, addresses, passwords or private documents.</p>
       {reporting && <div className="fixed inset-0 z-30 grid place-items-center bg-slate-950/50 p-4"><form onSubmit={report} className="w-full max-w-sm rounded-3xl bg-white p-6 shadow-2xl"><h3 className="text-lg font-bold">Report message</h3><p className="mt-1 text-sm text-slate-500">The admin team can review this message.</p><select value={reason} onChange={(e) => setReason(e.target.value)} className="mt-4 w-full rounded-xl border border-slate-200 p-3 text-sm"><option>Inappropriate or harmful message</option><option>Harassment or bullying</option><option>Sharing private information</option><option>Spam</option><option>Other safety concern</option></select><div className="mt-5 flex justify-end gap-2"><button type="button" onClick={() => setReporting(null)} className="rounded-xl px-4 py-2 text-sm text-slate-600">Cancel</button><button className="rounded-xl bg-red-600 px-4 py-2 text-sm font-semibold text-white">Submit report</button></div></form></div>}
