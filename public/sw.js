@@ -1,14 +1,20 @@
 self.addEventListener("push", (event) => {
-  let data = {};
-  try { data = event.data ? event.data.json() : {}; } catch { data = { body: event.data?.text() || "" }; }
-  event.waitUntil(self.registration.showNotification(data.title || "NSC Strangers", {
-    body: data.body || "A new group message is waiting.",
-    icon: "/logo.svg",
-    badge: "/logo.svg",
-    tag: "nsc-group-message",
-    renotify: true,
-    data: { url: data.url || "/" },
-  }));
+  event.waitUntil((async () => {
+    const openWindows = await clients.matchAll({ type: "window", includeUncontrolled: true });
+    const isViewingSite = openWindows.some((client) => client.visibilityState === "visible" && client.focused);
+    if (isViewingSite) return;
+
+    let data = {};
+    try { data = event.data ? event.data.json() : {}; } catch { data = { body: event.data?.text() || "" }; }
+    await self.registration.showNotification(data.title || "NSC Strangers", {
+      body: data.body || "A new group message is waiting.",
+      icon: "/logo.svg",
+      badge: "/logo.svg",
+      tag: "nsc-group-message",
+      renotify: true,
+      data: { url: data.url || "/" },
+    });
+  })());
 });
 self.addEventListener("notificationclick", (event) => {
   event.notification.close();
