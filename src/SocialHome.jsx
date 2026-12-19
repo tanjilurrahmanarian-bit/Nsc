@@ -74,9 +74,43 @@ export default function SocialHome({ onLegacyChat }) {
 
   const loadProfile = useCallback(async (user) => {
     if (!user) { setProfile(null); return }
-    const { data, error: profileError } = await sb.from('social_profiles').select('user_id,full_name,username,bio,avatar_url,college_id,batch,verification_status,created_at,updated_at,cover_url').eq('user_id', user.id).maybeSingle()
+    const fields = 'user_id,full_name,username,bio,avatar_url,college_id,batch,verification_status,created_at,updated_at,cover_url'
+    const { data: existing, error: profileError } = await sb.from('social_profiles').select(fields).eq('user_id', user.id).maybeSingle()
     if (profileError) throw profileError
-    setProfile(data)
+    if (existing) { setProfile(existing); return }
+
+    // Email-confirmation signups have no session at registration time.
+    // Create the pending profile on the first successful sign-in if it is missing.
+    const metadata = user.user_metadata || {}
+    const fullName = String(metadata.full_name || user.email?.split('@')[0] || 'NSC Student').trim().slice(0, 80)
+    const rawUsername = String(metadata.username || '').trim().toLowerCase()
+    const validUsername = /^[a-z0-9_]{3,24}$/.test(rawUsername)
+    const fallbackBase = String(user.email?.split('@')[0] || 'student').toLowerCase().replace(/[^a-z0-9_]/g, '').slice(0, 14)
+    const fallbackUsername = (fallbackBase.length >= 3 ? fallbackBase : 'student') + '_' + user.id.replace(/-/g, '').slice(0, 6)
+    const { error: insertError } = await sb.from('social_profiles').insert({
+      user_id: user.id,
+      full_name: fullName.length >= 2 ? fullName : 'NSC Student',
+      username: validUsername ? rawUsername : fallbackUsername
+    })
+    if (insertError && insertError.code !== '23505') throw insertError
+
+    const { data: created, error: reloadError } = await sb.from('social_profiles').select(fields).eq('user_id', user.id).maybeSingle()
+    if (reloadError) throw reloadError
+    if (!created && validUsername) {
+      const { error: fallbackError } = await sb.from('social_profiles').insert({
+        user_id: user.id,
+        full_name: fullName.length >= 2 ? fullName : 'NSC Student',
+        username: fallbackUsername
+      })
+      if (fallbackError && fallbackError.code !== '23505') throw fallbackError
+      const { data: fallbackProfile, error: fallbackReadError } = await sb.from('social_profiles').select(fields).eq('user_id', user.id).maybeSingle()
+      if (fallbackReadError) throw fallbackReadError
+      if (!fallbackProfile) throw new Error('Your account is signed in, but the student profile could not be created. Please contact NSC support.')
+      setProfile(fallbackProfile)
+      return
+    }
+    if (!created) throw new Error('Your account is signed in, but the student profile could not be created. Please contact NSC support.')
+    setProfile(created)
   }, [])
 
   const loadFeed = useCallback(async () => {
