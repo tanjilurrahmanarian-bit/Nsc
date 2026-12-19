@@ -440,10 +440,3 @@ export default function SocialHome({ onLegacyChat }) {
     </div>
   )
 }
-
-        <aside className="hidden lg:block"><div className="sticky top-24 space-y-4"><section className="rounded-2xl bg-white p-5 shadow-sm"><h3 className="font-bold">About NSC Social</h3><p className="mt-2 text-sm leading-6 text-slate-500">A trusted space for verified students to connect, learn and share campus life.</p><div className="mt-4 flex flex-wrap gap-2"><span className="rounded-full bg-blue-50 px-2.5 py-1 text-xs text-blue-700">#NSC</span><span className="rounded-full bg-blue-50 px-2.5 py-1 text-xs text-blue-700">#CampusLife</span></div></section><section className="rounded-2xl bg-white p-5 shadow-sm"><h3 className="font-bold">Community guidelines</h3><ul className="mt-3 space-y-2 text-sm text-slate-500"><li>• Respect every student</li><li>• Share authentic information</li><li>• No harassment or bullying</li><li>• Report harmful content</li></ul></section></div></aside>
-      </div>
-      <nav className="fixed inset-x-0 bottom-0 z-30 flex justify-around border-t bg-white/95 px-2 py-3 backdrop-blur lg:hidden">{[['home','⌂','Home'],['explore','⌕','Explore'],['create','＋','Create'],['messages','✉','Chats'],['profile','◎','Profile']].map(([id,icon,label])=><button key={id} onClick={()=>{setActiveTab(id);if(id==='create')document.querySelector('textarea')?.focus()}} className={`flex flex-col items-center gap-1 text-xs ${activeTab===id?'font-bold text-blue-700':'text-slate-500'}`}><span className="text-xl">{icon}</span>{label}</button>)}</nav>
-    </div>
-  )
-}
