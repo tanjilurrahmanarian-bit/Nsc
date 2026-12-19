@@ -51,6 +51,22 @@ export default function SocialHome({ onLegacyChat }) {
   const [idCardFile, setIdCardFile] = useState(null)
   const [recoveryMode, setRecoveryMode] = useState(false)
   const [newPassword, setNewPassword] = useState('')
+  const [exploreUsers, setExploreUsers] = useState([])
+  const [searchQuery, setSearchQuery] = useState('')
+  const [following, setFollowing] = useState([])
+  const [comments, setComments] = useState({})
+  const [commentPost, setCommentPost] = useState(null)
+  const [commentDraft, setCommentDraft] = useState('')
+  const [selectedChat, setSelectedChat] = useState(null)
+  const [messages, setMessages] = useState([])
+  const [messageDraft, setMessageDraft] = useState('')
+  const [conversations, setConversations] = useState([])
+  const [myPosts, setMyPosts] = useState([])
+  const [profileEdit, setProfileEdit] = useState(false)
+  const [editName, setEditName] = useState('')
+  const [editUsername, setEditUsername] = useState('')
+  const [editBio, setEditBio] = useState('')
+  const [editAvatar, setEditAvatar] = useState('')
 
   const loadProfile = useCallback(async (user) => {
     if (!user) { setProfile(null); return }
@@ -205,6 +221,130 @@ export default function SocialHome({ onLegacyChat }) {
     if (result.error) setError(result.error.message)
     else loadFeed()
   }
+
+  async function loadExploreUsers(query = searchQuery) {
+    let request = sb.from('social_profiles').select('user_id,full_name,username,bio,avatar_url,verification_status')
+      .eq('verification_status', 'verified').neq('user_id', session.user.id).order('full_name').limit(60)
+    if (query.trim()) request = request.or('full_name.ilike.%' + query.trim() + '%,username.ilike.%' + query.trim() + '%')
+    const { data, error: e } = await request
+    if (e) setError(e.message)
+    else setExploreUsers(data || [])
+    const { data: follows, error: followError } = await sb.from('social_follows').select('following_id').eq('follower_id', session.user.id)
+    if (followError) setError(followError.message)
+    else setFollowing((follows || []).map(x => x.following_id))
+  }
+
+  async function toggleFollow(userId) {
+    const isFollowing = following.includes(userId)
+    const result = isFollowing
+      ? await sb.from('social_follows').delete().eq('follower_id', session.user.id).eq('following_id', userId)
+      : await sb.from('social_follows').insert({ follower_id: session.user.id, following_id: userId })
+    if (result.error) setError(result.error.message)
+    else setFollowing(old => isFollowing ? old.filter(id => id !== userId) : [...old, userId])
+  }
+
+  async function loadComments(postId) {
+    const { data, error: e } = await sb.from('social_comments')
+      .select('id,body,created_at,author_id,social_profiles!social_comments_author_id_fkey(full_name,username)')
+      .eq('post_id', postId).order('created_at', { ascending: true })
+    if (e) setError(e.message)
+    else setComments(old => ({ ...old, [postId]: data || [] }))
+  }
+
+  async function submitComment(e) {
+    e.preventDefault()
+    if (!commentPost || !commentDraft.trim()) return
+    const { error: e2 } = await sb.from('social_comments').insert({ post_id: commentPost, author_id: session.user.id, body: commentDraft.trim() })
+    if (e2) setError(e2.message)
+    else { setCommentDraft(''); await loadComments(commentPost); await loadFeed() }
+  }
+
+  async function loadConversations() {
+    const { data, error: e } = await sb.from('social_messages')
+      .select('id,sender_id,recipient_id,body,created_at,read_at')
+      .or('sender_id.eq.' + session.user.id + ',recipient_id.eq.' + session.user.id)
+      .order('created_at', { ascending: false }).limit(100)
+    if (e) { setError(e.message); return }
+    const latest = new Map()
+    for (const m of data || []) {
+      const otherId = m.sender_id === session.user.id ? m.recipient_id : m.sender_id
+      if (!latest.has(otherId)) latest.set(otherId, m)
+    }
+    const ids = [...latest.keys()]
+    if (!ids.length) { setConversations([]); return }
+    const { data: people, error: peopleError } = await sb.from('social_profiles')
+      .select('user_id,full_name,username,avatar_url').in('user_id', ids)
+    if (peopleError) { setError(peopleError.message); return }
+    const byId = new Map((people || []).map(p => [p.user_id, p]))
+    setConversations(ids.map(id => ({ person: byId.get(id), last: latest.get(id) })).filter(x => x.person))
+  }
+
+  async function openConversation(person) {
+    setSelectedChat(person)
+    setActiveTab('messages')
+    const filter = 'and(sender_id.eq.' + session.user.id + ',recipient_id.eq.' + person.user_id + '),and(sender_id.eq.' + person.user_id + ',recipient_id.eq.' + session.user.id + ')'
+    const { data, error: e } = await sb.from('social_messages')
+      .select('id,sender_id,recipient_id,body,created_at,read_at')
+      .or(filter).order('created_at', { ascending: true }).limit(200)
+    if (e) setError(e.message)
+    else setMessages(data || [])
+    const { error: readError } = await sb.rpc('mark_social_messages_read', { other_user: person.user_id })
+    if (readError) setError(readError.message)
+    await loadConversations()
+  }
+
+  async function sendMessage(e) {
+    e.preventDefault()
+    if (!selectedChat || !messageDraft.trim()) return
+    const body = messageDraft.trim()
+    setMessageDraft('')
+    const { data, error: e2 } = await sb.from('social_messages')
+      .insert({ sender_id: session.user.id, recipient_id: selectedChat.user_id, body })
+      .select('id,sender_id,recipient_id,body,created_at,read_at').single()
+    if (e2) { setMessageDraft(body); setError(e2.message); return }
+    setMessages(old => [...old, data])
+    await loadConversations()
+  }
+
+  async function saveProfile(e) {
+    e.preventDefault()
+    setBusy(true); setError('')
+    const { data, error: e2 } = await sb.from('social_profiles').update({
+      full_name: editName.trim(), username: editUsername.trim().toLowerCase(),
+      bio: editBio.trim(), avatar_url: editAvatar.trim() || null, updated_at: new Date().toISOString()
+    }).eq('user_id', session.user.id).select('*').single()
+    if (e2) setError(e2.message)
+    else { setProfile(data); setProfileEdit(false) }
+    setBusy(false)
+  }
+
+  async function loadMyPosts() {
+    const { data, error: e } = await sb.from('social_posts')
+      .select('id,body,media_url,media_type,created_at,social_reactions(count),social_comments(count)')
+      .eq('author_id', session.user.id).order('created_at', { ascending: false }).limit(50)
+    if (e) setError(e.message)
+    else setMyPosts(data || [])
+  }
+
+  useEffect(() => {
+    if (!session || !profile || profile.verification_status !== 'verified') return
+    if (activeTab === 'explore') loadExploreUsers()
+    if (activeTab === 'messages') loadConversations()
+    if (activeTab === 'profile') loadMyPosts()
+  }, [activeTab, session, profile])
+
+  useEffect(() => {
+    if (!session || !selectedChat) return
+    const channel = sb.channel('social-dm-' + session.user.id)
+      .on('postgres_changes', { event: 'INSERT', schema: 'public', table: 'social_messages' }, payload => {
+        const m = payload.new
+        const relevant = (m.sender_id === session.user.id && m.recipient_id === selectedChat.user_id) ||
+          (m.sender_id === selectedChat.user_id && m.recipient_id === session.user.id)
+        if (relevant) setMessages(old => old.some(x => x.id === m.id) ? old : [...old, m])
+        if (m.recipient_id === session.user.id || m.sender_id === session.user.id) loadConversations()
+      }).subscribe()
+    return () => { sb.removeChannel(channel) }
+  }, [session, selectedChat])
 
   if (loading) return <div className="min-h-screen grid place-items-center bg-slate-50 text-slate-500">Loading NSC Social…</div>
 
