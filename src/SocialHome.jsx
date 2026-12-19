@@ -74,7 +74,7 @@ export default function SocialHome({ onLegacyChat }) {
 
   const loadProfile = useCallback(async (user) => {
     if (!user) { setProfile(null); return }
-    const { data, error: profileError } = await sb.from('social_profiles').select('*').eq('user_id', user.id).maybeSingle()
+    const { data, error: profileError } = await sb.from('social_profiles').select('user_id,full_name,username,bio,avatar_url,college_id,batch,verification_status,created_at,updated_at,cover_url').eq('user_id', user.id).maybeSingle()
     if (profileError) throw profileError
     setProfile(data)
   }, [])
@@ -246,7 +246,7 @@ export default function SocialHome({ onLegacyChat }) {
     try {
       if (!file.type.startsWith('image/')) throw new Error('Profile ও cover photo হিসেবে image file দিন।')
       const url = await uploadSocialMedia(file, 'profiles')
-      const { data, error: e } = await sb.from('social_profiles').update({ [field]: url, updated_at: new Date().toISOString() }).eq('user_id', session.user.id).select('*').single()
+      const { data, error: e } = await sb.from('social_profiles').update({ [field]: url, updated_at: new Date().toISOString() }).eq('user_id', session.user.id).select('user_id,full_name,username,bio,avatar_url,college_id,batch,verification_status,created_at,updated_at,cover_url').single()
       if (e) throw e
       setProfile(data)
       if (field === 'avatar_url') setEditAvatar(url)
@@ -373,7 +373,7 @@ export default function SocialHome({ onLegacyChat }) {
     const { data, error: e2 } = await sb.from('social_profiles').update({
       full_name: editName.trim(), username: editUsername.trim().toLowerCase(),
       bio: editBio.trim(), avatar_url: editAvatar.trim() || null, cover_url: editCover.trim() || null, updated_at: new Date().toISOString()
-    }).eq('user_id', session.user.id).select('*').single()
+    }).eq('user_id', session.user.id).select('user_id,full_name,username,bio,avatar_url,college_id,batch,verification_status,created_at,updated_at,cover_url').single()
     if (e2) setError(e2.message)
     else { setProfile(data); setProfileEdit(false) }
     setBusy(false)
