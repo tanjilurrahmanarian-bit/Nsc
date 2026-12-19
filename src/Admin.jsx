@@ -30,7 +30,7 @@ export default function Admin() {
       sb.from('group_reports').select('*').order('created_at', { ascending: false }),
       sb.rpc('admin_get_chat_logs'),
       sb.rpc('admin_get_group_message_reads'),
-      sb.from('social_profiles').select('user_id,full_name,username,bio,college_id,batch,student_id_card_path,verification_status,created_at').order('created_at', { ascending: false }),
+      sb.rpc('admin_list_social_profiles'),
       sb.from('social_id_ocr_reviews').select('user_id,extracted_text,ocr_status,confidence,completed_at'),
     ])
     if (ve || re || gre || le || readError || profileError || ocrError) setError(ve?.message || re?.message || gre?.message || le?.message || readError?.message || profileError?.message || ocrError?.message)
