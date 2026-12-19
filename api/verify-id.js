@@ -171,15 +171,25 @@ export default async function handler(req, res) {
   }
 
   if (scanMatched) {
-    const { data, error: approvalError } = await supabase.rpc('auto_approve_verification', {
-      t: token,
-      p: path,
-      s: ocrSecret,
-    })
-    if (!approvalError && data === true) {
-      return res.status(200).json({ status: 'approved', message: 'OCR matched the required college details. Your account is approved.' })
+    // This privileged client exists only inside the serverless function.
+    // Never expose SUPABASE_SERVICE_ROLE_KEY to browser code or VITE_* variables.
+    const serviceRoleKey = process.env.SUPABASE_SERVICE_ROLE_KEY
+    if (serviceRoleKey) {
+      const adminSupabase = createClient(supabaseUrl, serviceRoleKey, {
+        auth: { persistSession: false, autoRefreshToken: false },
+      })
+      const { data, error: approvalError } = await adminSupabase.rpc('auto_approve_verification', {
+        t: token,
+        p: path,
+        s: ocrSecret,
+      })
+      if (!approvalError && data === true) {
+        return res.status(200).json({ status: 'approved', message: 'OCR matched the required college details. Your account is approved.' })
+      }
+      console.error('Automatic approval was not completed:', approvalError?.message || 'No matching pending request.')
+    } else {
+      console.error('Automatic approval unavailable: SUPABASE_SERVICE_ROLE_KEY is not configured.')
     }
-    console.error('Automatic approval was not completed:', approvalError?.message || 'No matching pending request.')
   }
 
   return res.status(200).json({
