@@ -52,6 +52,7 @@ export default function SocialHome({ onLegacyChat }) {
   const [draft, setDraft] = useState('')
   const [activeTab, setActiveTab] = useState('home')
   const [idCardFile, setIdCardFile] = useState(null)
+  const [cardSubmitted, setCardSubmitted] = useState(false)
   const [recoveryMode, setRecoveryMode] = useState(false)
   const [newPassword, setNewPassword] = useState('')
   const [exploreUsers, setExploreUsers] = useState([])
@@ -79,7 +80,13 @@ export default function SocialHome({ onLegacyChat }) {
     const fields = 'user_id,full_name,username,bio,avatar_url,college_id,batch,verification_status,created_at,updated_at,cover_url'
     const { data: existing, error: profileError } = await sb.from('social_profiles').select(fields).eq('user_id', user.id).maybeSingle()
     if (profileError) throw profileError
-    if (existing) { setProfile(existing); return }
+    if (existing) {
+      setProfile(existing)
+      const { data: cardStatus, error: cardStatusError } = await sb.rpc('get_my_social_card_status')
+      if (cardStatusError) throw cardStatusError
+      setCardSubmitted(Boolean(cardStatus))
+      return
+    }
 
     // Email-confirmation signups have no session at registration time.
     // Create the pending profile on the first successful sign-in if it is missing.
@@ -113,6 +120,7 @@ export default function SocialHome({ onLegacyChat }) {
     }
     if (!created) throw new Error('Your account is signed in, but the student profile could not be created. Please contact NSC support.')
     setProfile(created)
+    setCardSubmitted(false)
   }, [])
 
   const loadFeed = useCallback(async () => {
@@ -235,8 +243,9 @@ export default function SocialHome({ onLegacyChat }) {
       const { error: uploadError } = await sb.storage.from('social-id-cards').upload(path, uploadFile, { upsert: false })
       if (uploadError) throw uploadError
 
-      const { error: updateError } = await sb.from('social_profiles').update({ student_id_card_path: path }).eq('user_id', session.user.id)
+      const { data: saved, error: updateError } = await sb.rpc('submit_my_social_student_card', { p_path: path })
       if (updateError) throw updateError
+      if (!saved) throw new Error('Your profile could not be found. Please sign in again.')
 
       const now = new Date().toISOString()
       const { error: ocrSaveError } = await sb.from('social_id_ocr_reviews').upsert({
@@ -250,6 +259,7 @@ export default function SocialHome({ onLegacyChat }) {
       if (ocrSaveError) throw ocrSaveError
 
       setIdCardFile(null)
+      setCardSubmitted(true)
       await loadProfile(session.user)
       setError('Student ID card জমা হয়েছে। Admin এখন কার্ডটি দেখে যাচাই করবেন।')
     } catch (e) { setError(e.message) }
@@ -442,14 +452,22 @@ export default function SocialHome({ onLegacyChat }) {
   }, [activeTab, session, profile])
 
   useEffect(() => {
-    if (!session || !selectedChat) return
+    if (!session) return
     const channel = sb.channel('social-dm-' + session.user.id)
       .on('postgres_changes', { event: 'INSERT', schema: 'public', table: 'social_messages' }, payload => {
         const m = payload.new
-        const relevant = (m.sender_id === session.user.id && m.recipient_id === selectedChat.user_id) ||
+        const isOpenConversation = Boolean(selectedChat) && (
+          (m.sender_id === session.user.id && m.recipient_id === selectedChat.user_id) ||
           (m.sender_id === selectedChat.user_id && m.recipient_id === session.user.id)
-        if (relevant) setMessages(old => old.some(x => x.id === m.id) ? old : [...old, m])
-        if (m.recipient_id === session.user.id || m.sender_id === session.user.id) loadConversations()
+        )
+        if (isOpenConversation) {
+          setMessages(old => old.some(x => x.id === m.id) ? old : [...old, m])
+          if (m.recipient_id === session.user.id) {
+            void sb.rpc('mark_social_messages_read', { other_user: selectedChat.user_id })
+              .then(({ error: readError }) => { if (readError) setError(readError.message) })
+          }
+        }
+        void loadConversations()
       }).subscribe()
     return () => { sb.removeChannel(channel) }
   }, [session, selectedChat])
@@ -515,7 +533,7 @@ export default function SocialHome({ onLegacyChat }) {
 
   if (profile.verification_status !== 'verified') return (
     <main className="min-h-screen bg-[#f5f7fb] p-4 grid place-items-center"><div className="w-full max-w-lg rounded-3xl bg-white p-8 text-center shadow-xl">
-      <div className="mx-auto grid h-16 w-16 place-items-center rounded-2xl bg-amber-50 text-3xl">⌛</div><h1 className="mt-5 text-2xl font-bold text-slate-900">Profile awaiting verification</h1><p className="mt-3 text-slate-600">Your account is created, but a college admin must verify your student status before you can post, like or comment.</p><p className="mt-3 text-sm text-slate-400">Signed in as {profile.full_name} · @{profile.username}</p><form onSubmit={submitStudentCard} className="mt-6 rounded-2xl border border-slate-200 p-4 text-left"><label className="block text-sm font-semibold text-slate-800">Student ID card verification</label><p className="mt-1 text-xs leading-5 text-slate-500">Upload a clear student ID card photo or PDF. It stays private. Large photos are resized automatically; your card goes directly to admin review.</p><input type="file" accept="image/jpeg,image/png,image/webp,application/pdf" onChange={e=>setIdCardFile(e.target.files?.[0] || null)} className="mt-3 block w-full text-sm"/><button disabled={busy || !idCardFile} className="mt-3 w-full rounded-xl bg-blue-700 p-3 text-sm font-semibold text-white disabled:opacity-50">{busy ? 'Uploading card…' : profile.student_id_card_path ? 'Replace student ID card' : 'Submit student ID card'}</button>{profile.student_id_card_path && <p className="mt-2 text-xs text-emerald-700">✓ ID card submitted. {'Your ID is queued for private admin review.'}</p>}</form>{error && <p className="mt-3 text-sm text-rose-600">{error}</p>}<button onClick={() => sb.auth.signOut()} className="mt-4 rounded-xl border px-5 py-3 text-sm font-semibold">Sign out</button></div></main>
+      <div className="mx-auto grid h-16 w-16 place-items-center rounded-2xl bg-amber-50 text-3xl">⌛</div><h1 className="mt-5 text-2xl font-bold text-slate-900">Profile awaiting verification</h1><p className="mt-3 text-slate-600">Your account is created, but a college admin must verify your student status before you can post, like or comment.</p><p className="mt-3 text-sm text-slate-400">Signed in as {profile.full_name} · @{profile.username}</p><form onSubmit={submitStudentCard} className="mt-6 rounded-2xl border border-slate-200 p-4 text-left"><label className="block text-sm font-semibold text-slate-800">Student ID card verification</label><p className="mt-1 text-xs leading-5 text-slate-500">Upload a clear student ID card photo or PDF. It stays private. Large photos are resized automatically; your card goes directly to admin review.</p><input type="file" accept="image/jpeg,image/png,image/webp,application/pdf" onChange={e=>setIdCardFile(e.target.files?.[0] || null)} className="mt-3 block w-full text-sm"/><button disabled={busy || !idCardFile} className="mt-3 w-full rounded-xl bg-blue-700 p-3 text-sm font-semibold text-white disabled:opacity-50">{busy ? 'Uploading card…' : cardSubmitted ? 'Replace student ID card' : 'Submit student ID card'}</button>{cardSubmitted && <p className="mt-2 text-xs text-emerald-700">✓ ID card submitted. Your ID is queued for private admin review.</p>}</form>{error && <p className="mt-3 text-sm text-rose-600">{error}</p>}<button onClick={() => sb.auth.signOut()} className="mt-4 rounded-xl border px-5 py-3 text-sm font-semibold">Sign out</button></div></main>
   )
 
   return (
